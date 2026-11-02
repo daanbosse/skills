@@ -50,6 +50,14 @@ while IFS= read -r f; do
   if ! git -C "$REPO" cat-file -e "origin/main:$p" 2>/dev/null; then
     echo "  [STUK] $f staat niet op origin/main (lokaal bestand in de keten)"; STUK=1; AFW=1; continue
   fi
+  # Nog niet in de werkmap-HEAD (de werkmap loopt achter op origin) maar wel op schijf: `git diff`
+  # slaat zo'n bestand over en rekent het als weggehaald. Dan op inhoud vergelijken (02-11-2026).
+  if ! git -C "$REPO" ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
+    if [ "$(git -C "$REPO" hash-object -- "$p")" = "$(git -C "$REPO" rev-parse "origin/main:$p")" ]; then
+      echo "  [OK  ] $f staat nog niet in de werkmap-HEAD, maar is gelijk aan origin"; continue
+    fi
+    echo "  [STUK] $f is lokaal nieuw en wijkt af van origin"; STUK=1; AFW=1; continue
+  fi
   git -C "$REPO" diff --quiet origin/main -- "$p" && continue
   AFW=1
   # Alleen commentaar of witruimte anders? Dan onschuldig.
