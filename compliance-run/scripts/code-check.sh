@@ -32,9 +32,9 @@ NIEUW=$(git -C "$REPO" ls-tree --name-only origin/main data-project/wecall-ai/ |
 echo "=== Code van de compliance-keten ==="
 cd "$APP" || exit 1
 : > "$TMP/inputs.txt"
-# Standaard de compliance-keten; andere runners kun je meegeven: code-check.sh scripts/a.ts scripts/b.ts
+# Standaard de compliance-keten plus de zoekstap misleiding-v2 (sinds 02-11); andere runners kun je meegeven: code-check.sh scripts/a.ts scripts/b.ts
 ENTRIES=("$@")
-[ "${#ENTRIES[@]}" -eq 0 ] && ENTRIES=(scripts/corpus-compliance-run.ts scripts/compliance-scorer-batch-runner.ts)
+[ "${#ENTRIES[@]}" -eq 0 ] && ENTRIES=(scripts/corpus-compliance-run.ts scripts/compliance-scorer-batch-runner.ts scripts/misleiding-extractie.ts)
 echo "  ingangen: ${ENTRIES[*]}"
 for s in "${ENTRIES[@]}"; do
   npx esbuild "$s" --bundle --platform=node --packages=external --metafile="$TMP/meta.json" \
