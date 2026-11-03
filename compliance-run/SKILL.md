@@ -71,7 +71,7 @@ timeout 300000). Dat opent de tunnel naar core. Core onbereikbaar: stoppen en he
 | Signaal | Betekenis | Doen |
 |---|---|---|
 | code-check `NIET STARTEN` | De keten draait andere code of een ander regelboek dan origin/main | Stoppen. Melden welke bestanden het zijn. Niet zelf pullen |
-| code-check `[LET OP]` regelboekdocument noemt een hogere versie | Een nieuwe versie is beschreven maar niet geactiveerd | Melden en vragen. Nooit zelf activeren: activeren loopt via de aftekenronde met Kayra |
+| code-check `[LET OP]` regelboekdocument noemt een hogere versie | Een nieuwe versie is beschreven maar niet geactiveerd | Melden en vragen. Nooit zelf activeren. **Uitzondering v4.4** (3.20 ACM, 3.21 voicelog tegen de offerte): code live sinds 03-11-2026, en Javi gaf die dag de go om hem bij de eerstvolgende run aan te zetten ("zet alles maar live, dan werkt het vanaf volgende run"). Dus bij die run eerst aanzetten, vóór de go-vraag voor het geld: `"v4.4"` achteraan `VERSIE_VOLGORDE`, `scripts/apply-regelboek-v4-4.ts` (DRY, daarna `--run` als aparte opdracht), pushen en de deploy afwachten, preflight (34 criteria). De runners weigeren tot die tijd een nieuwe betaalde run (`v44Poort`). Stappen: regelboek §10 "v4.4" |
 | Voormeting §2: open compliance-run | Er loopt al iets, of er is iets blijven hangen. Mogelijk al betaald | Stoppen. Met `_check-batches.ts` en het BATCH-ID uit RUNS.md uitzoeken. Nooit eromheen |
 | Voormeting §2: open run van een andere soort (bijv. `klant`) | Raakt deze run niet, maar er is misschien al betaald | Eén regel in het go-verzoek |
 | §3 TE SCOREN per dag | Dit gaat mee | Controleren: vallen de dagen na de vorige run (§2 saledagen)? Staan er oudere dagen bij, dan zijn dat nakomers. Apart benoemen |
@@ -227,8 +227,12 @@ Kort en volledig. Volgorde:
 
 1. Log eindigt op `klaar ... (scorer exit 0, zoekstap exit 0)`. Dan vanuit de app-map:
    `npx tsx --tsconfig scripts/tsconfig.json scripts/_q-compliance-nameting.ts <ai_run_id>`
-   Moet geven: alle records in `ai_evaluation` op het huidige regelboek, criteriumscores = n x 32,
-   geen lege adviseurs. Elke `[STUK]` of `[LET OP]` uitzoeken en melden.
+   Moet geven: alle records in `ai_evaluation` op het huidige regelboek, criteriumscores = n x 32 (n x 34 zodra
+   v4.4 actief is), geen lege adviseurs. Elke `[STUK]` of `[LET OP]` uitzoeken en melden.
+   **Eerste run op v4.4 (3.21, verbruik tegen de offerte):** elke "afwijkend" nalezen tegen het transcript en de
+   Salesdock-offerte (de bijlage staat bij 3.21 in het gespreksdossier: voicelog tegenover offerte, getal naast
+   getal), en de mens-nakijken-redenen tellen (niet genoemd, onverstaanbaar, geen offerte). Precisie aan Javi
+   (besluit 7, `2026-11-02-compliance-besluiten.md`). Alleen aantallen en recordnummers in RUNS.md.
    Daarna de zoekstap: `npx tsx --tsconfig scripts/tsconfig.json scripts/_q-misleiding-nameting.ts <ai_run_id zoekstap>`
    Moet geven: doorzocht = gelukt, leveranciersoordelen = doorzocht, geen "hersteld = ja" zonder moment. Elke `[LET OP]` uitzoeken.
    Zoekstap overgeslagen of exit niet 0: melden, niet zelf opnieuw starten zonder go.
