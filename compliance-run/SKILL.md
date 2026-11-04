@@ -18,7 +18,8 @@ kloppen. Na zijn go start de run en wordt hij bewaakt tot de cijfers in de datab
 - **Altijd batch** (Batch-API, -50%). Nooit live.
 - **Alleen nooit beoordeelde gesprekken.** Geen `--herscore`: fixes alleen vooruit. Een oordeel op een
   oudere regelboekversie blijft staan.
-- **De zoekstap misleiding-v2 hoort erbij** (besluit Javi 02-11-2026, vervangt "hoeft niet" van 08-10):
+- **De zoekstap misleiding-v2 hoort erbij** (besluit Javi 02-11-2026, vervangt "hoeft niet" van 08-10; sinds 03-11 met
+  deel C "verduurzaming afgeraden", de tabel staat al op productie):
   `scripts/misleiding-extractie.ts` draait na de scorer in hetzelfde startbestand, onder dezelfde go,
   met een eigen `--max-eur`. Hij doorzoekt alleen gesprekken die vanaf 03-11-2026 zijn beoordeeld
   (`ZOEKSTAP_VANAF`, niets terugwerkend) en raakt de score niet. Faalt de scorer, dan slaat het
@@ -65,13 +66,19 @@ timeout 300000). Dat opent de tunnel naar core. Core onbereikbaar: stoppen en he
 4. **Wat RUNS.md zegt:** Grep in RUNS.md op `^### [0-9]+\..*COMPLIANCE` (eerste 6 treffers) voor de
    vorige runs en hun nummers, en op `KLAARGEZET|WACHT OP GO` om te zien of een andere chat al iets
    heeft klaargezet.
+5. **Feitenlijst bij 2.2 (regelboek v5, Kayra 04-11-2026):** loop de stand na van elke maatregel in de
+   "Feitenlijst bij prijsuitspraken" in §3 bij 2.2 van `wecall-ai/99-regelboek-v5.md` (nu de
+   bijmengverplichting, Eerste Kamer dossier 36.947, en de saldering). Veranderd sinds de datum in de
+   kop van de lijst (bijvoorbeeld de Eerste Kamer heeft gestemd of er is een ingangsdatum)? Dan de lijst
+   bijwerken met de nieuwe datum, de pin in `scripts/regression/regelboek-v5.test.ts` mee, een regel in
+   §10, en voorleggen voordat de run start: de scorer beoordeelt prijsuitspraken tegen deze lijst.
 
 ## Stap 2: beoordelen (wat elk signaal betekent)
 
 | Signaal | Betekenis | Doen |
 |---|---|---|
 | code-check `NIET STARTEN` | De keten draait andere code of een ander regelboek dan origin/main | Stoppen. Melden welke bestanden het zijn. Niet zelf pullen |
-| code-check `[LET OP]` regelboekdocument noemt een hogere versie | Een nieuwe versie is beschreven maar niet geactiveerd | Melden en vragen. Nooit zelf activeren. **Uitzondering v4.4** (3.20 ACM, 3.21 voicelog tegen de offerte): code live sinds 03-11-2026, en Javi gaf die dag de go om hem bij de eerstvolgende run aan te zetten ("zet alles maar live, dan werkt het vanaf volgende run"). Dus bij die run eerst aanzetten, vóór de go-vraag voor het geld: `"v4.4"` achteraan `VERSIE_VOLGORDE`, `scripts/apply-regelboek-v4-4.ts` (DRY, daarna `--run` als aparte opdracht), pushen en de deploy afwachten, preflight (34 criteria). De runners weigeren tot die tijd een nieuwe betaalde run (`v44Poort`). Stappen: regelboek §10 "v4.4" |
+| code-check `[LET OP]` regelboekdocument noemt een hogere versie | Een nieuwe versie is beschreven maar niet geactiveerd | Melden en vragen. Nooit zelf activeren. **Uitzondering v5** (was v4.4: de tweede aanbieder bij 3.18 (ACM; tot 04-11 een eigen punt 3.20, Kayra liet het opgaan in 3.18), 3.21 voicelog tegen de offerte, plus de feedback van Kayra en Talar; nieuw document `wecall-ai/99-regelboek-v5.md`, de code-check meldt dat als nieuwer regelboekdocument): klaargezet 03-11-2026 en op 04-11 live gezet maar uit, en Javi gaf die dag de go om hem bij de eerstvolgende run aan te zetten ("zet alles maar live, dan werkt het vanaf volgende run"). Dus bij die run eerst aanzetten, vóór de go-vraag voor het geld: `"v5"` achteraan `VERSIE_VOLGORDE` (de scorer leest dan vanzelf doc 99), `scripts/apply-regelboek-v5.ts` (DRY, daarna `--run` als aparte opdracht), pushen en de deploy afwachten, preflight (33 criteria). De migratie zet ook de nieuwe vraagtekst van 3.18 (bestaande data; noem dat bij de go). De runners weigeren tot die tijd een nieuwe betaalde run (`v5Poort`, bewust op v4.3: `--zonder-v5`). Stappen: regelboek v5 §10. **Plan Javi (03-11 avond):** na Kayra's feedbackmail v5 af maken (verwerkt 04-11, ook haar antwoorden op de negen vragen), dan opslaan en live zetten met v5 klaargezet maar uit, en aanzetten als eerste stap van deze run. De code van v5, verduurzaming afgeraden en de taalpoort staat sinds 04-11-2026 op main (`445de464c6`, v5 uit; uitleg in `data-project/sessions/2026-11-03-regelboek-v5.md`, "Live gezet 04-11"). Bij deze run dus alleen: "v5" achteraan VERSIE_VOLGORDE, de migratie, pushen en de deploy. Let op: in de gedeelde werkmap stonden op 04-11 `Sidebar.tsx`, `ai/pages.ts` en `regression/run.ts` nog zonder het werk van Daan van die dag; zet v5 aan in een checkout op origin/main, niet vanuit de werkmap |
 | Voormeting §2: open compliance-run | Er loopt al iets, of er is iets blijven hangen. Mogelijk al betaald | Stoppen. Met `_check-batches.ts` en het BATCH-ID uit RUNS.md uitzoeken. Nooit eromheen |
 | Voormeting §2: open run van een andere soort (bijv. `klant`) | Raakt deze run niet, maar er is misschien al betaald | Eén regel in het go-verzoek |
 | §3 TE SCOREN per dag | Dit gaat mee | Controleren: vallen de dagen na de vorige run (§2 saledagen)? Staan er oudere dagen bij, dan zijn dat nakomers. Apart benoemen |
@@ -227,12 +234,19 @@ Kort en volledig. Volgorde:
 
 1. Log eindigt op `klaar ... (scorer exit 0, zoekstap exit 0)`. Dan vanuit de app-map:
    `npx tsx --tsconfig scripts/tsconfig.json scripts/_q-compliance-nameting.ts <ai_run_id>`
-   Moet geven: alle records in `ai_evaluation` op het huidige regelboek, criteriumscores = n x 32 (n x 34 zodra
-   v4.4 actief is), geen lege adviseurs. Elke `[STUK]` of `[LET OP]` uitzoeken en melden.
-   **Eerste run op v4.4 (3.21, verbruik tegen de offerte):** elke "afwijkend" nalezen tegen het transcript en de
+   Moet geven: alle records in `ai_evaluation` op het huidige regelboek, criteriumscores = n x 32 (n x 33 zodra
+   v5 actief is), geen lege adviseurs. Elke `[STUK]` of `[LET OP]` uitzoeken en melden.
+   **Eerste run op v5: het echte effect per criterium.** Zet per criterium de verdeling C / I / MN van deze run naast
+   die van de laatste v4.3-weken, vooral 4.1 (verwacht: veel minder I), 3.1 en 3.2 (verwacht: meer I, zonnepanelen),
+   2.2, 3.14 en 3.18. Regelboek v5 §10 noemt per criterium de bovengrens die vooraf is gemeten. Javi krijgt de tabel.
+   **Eerste run op v5 (3.21, verbruik tegen de offerte):** elke "afwijkend" nalezen tegen het transcript en de
    Salesdock-offerte (de bijlage staat bij 3.21 in het gespreksdossier: voicelog tegenover offerte, getal naast
    getal), en de mens-nakijken-redenen tellen (niet genoemd, onverstaanbaar, geen offerte). Precisie aan Javi
    (besluit 7, `2026-11-02-compliance-besluiten.md`). Alleen aantallen en recordnummers in RUNS.md.
+   **Verduurzaming afgeraden (deel C van de zoekstap, sinds 03-11-2026, niet in de score):** de runregel "Verduurzaming
+   afgeraden" geeft afgeraden / niet / onduidelijk. Na de eerste run elke "afgeraden" nalezen tegen het transcript
+   (`compliance.ai_verduurzaming_afraden`); de precisie gaat naar Javi. Pas na zijn akkoord `VERDUURZAMING_VRIJGEGEVEN`
+   op true (`src/lib/compliance/verduurzaming-afraden.ts`). Tot dan ziet alleen een admin de pagina met inhoud.
    Daarna de zoekstap: `npx tsx --tsconfig scripts/tsconfig.json scripts/_q-misleiding-nameting.ts <ai_run_id zoekstap>`
    Moet geven: doorzocht = gelukt, leveranciersoordelen = doorzocht, geen "hersteld = ja" zonder moment. Elke `[LET OP]` uitzoeken.
    Zoekstap overgeslagen of exit niet 0: melden, niet zelf opnieuw starten zonder go.
