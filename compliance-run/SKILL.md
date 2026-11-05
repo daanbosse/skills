@@ -24,9 +24,20 @@ kloppen. Na zijn go start de run en wordt hij bewaakt tot de cijfers in de datab
   met een eigen `--max-eur`. Hij doorzoekt alleen gesprekken die vanaf 03-11-2026 zijn beoordeeld
   (`ZOEKSTAP_VANAF`, niets terugwerkend) en raakt de score niet. Faalt de scorer, dan slaat het
   startbestand de zoekstap over; de volgende week pakt hij die gesprekken alsnog mee.
-- **"Leveranciers noemen" staat in validatie** tot Javi de precisie van de eerste weekrun heeft gezien
-  (doel: minstens 9 van de 10 "fout" terecht, stap 9). Tot dan niet als uitkomst aan anderen melden.
+- **"Leveranciers noemen" is sinds 02-11 vrijgegeven** (`LEVERANCIERS_NOEMEN_VRIJGEGEVEN = true` in
+  `src/lib/compliance/leveranciers-noemen.ts`, `b80d9b9128`, na een validatie op 100 gesprekken): het team ziet de
+  uitkomst op de pagina Misleidingen zodra de zoekstap klaar is. Daarom na elke run meteen de precisie meten (stap 9,
+  doel minstens 9 van de 10 "fout" terecht). Zakt die eronder: direct aan Javi, met het voorstel om het blok weer dicht
+  te zetten. (Tot 05-11 stond hier ten onrechte "in validatie".)
+- **"Verduurzaming afgeraden" staat wel in validatie** (`VERDUURZAMING_VRIJGEGEVEN = false`, alleen admins): niet als
+  uitkomst aan anderen melden tot Javi de precisie heeft gezien.
 - **Niets aan de werkmap doen:** niet pullen, stashen of resetten. Andere chats werken in dezelfde map.
+- **Loopt de werkmap achter op origin, draai dan vanuit een schone checkout** (zie "Schone checkout" hieronder).
+  Run 134 (05-11): de werkmap miste werk van Daan in `src/db/schema/index.ts` en `steam-payload.ts`, de code-check
+  gaf `NIET STARTEN`, en de run draaide vanuit `C:\wt-compliance-0511`.
+- **Een weekrun neemt alle saledagen mee** (Javi 05-11: "alle gesprekken van ma di wo toch?"). Is de laatste dag nog
+  niet klaar met transcriberen: eerst voorrang geven en de brug draaien (stap 3), niet de dag laten liggen.
+- **Bij een `[LET OP]` van de alarmbel (stap 9) gaan er geen cijfers of berichten naar het team** tot het is uitgezocht.
 - **RUNS.md meteen bijwerken:** blok bij het klaarzetten, elk BATCH-ID zodra het in het log staat.
 - **Valt het proces weg nadat er een BATCH-ID is: nooit opnieuw starten.** Er is al betaald. Hervatten
   met `--hervat-ronde1` (RUNS.md run 103) of de resultaten ophalen.
@@ -49,6 +60,23 @@ Alle paden relatief aan `C:\Users\javim\Desktop\Executive_assistant`.
 De drie `_q-`-scripts horen bij deze skill. tsx vindt `drizzle-orm` en de `@/`-paden alleen vanuit de
 app-map, dus kopieer ze eerst:
 `cp skills/compliance-run/scripts/_q-*.ts projects/ventasol/ventasol/data-project/wecall-app/scripts/`
+(of naar `C:/wt-compliance-<DDMM>/data-project/wecall-app/scripts/` als je vanuit een schone checkout draait).
+
+### Schone checkout (als de werkmap afwijkt van origin)
+
+```bash
+git -C projects/ventasol/ventasol fetch -q origin
+git -C projects/ventasol/ventasol worktree add --detach /c/wt-compliance-<DDMM> origin/main
+cmd //c mklink /J "C:\\wt-compliance-<DDMM>\\data-project\\wecall-app\\node_modules" "C:\\Users\\javim\\Desktop\\Executive_assistant\\projects\\ventasol\\ventasol\\data-project\\wecall-app\\node_modules"
+cp projects/ventasol/ventasol/data-project/.env /c/wt-compliance-<DDMM>/data-project/.env
+```
+
+(`mklink` werkt alleen via PowerShell of `cmd /c` zonder Git-Bash-padvertaling; lukt het in Bash niet, gebruik PowerShell.)
+Alles in stap 1 tot en met 9 draait dan vanuit `C:\wt-compliance-<DDMM>\data-project\wecall-app`, ook het startbestand
+(`cd /d`). De code-check krijgt het pad mee: `bash skills/compliance-run/scripts/code-check.sh --repo C:/wt-compliance-<DDMM>`.
+**Opruimen pas na de nameting**, in deze volgorde (nooit verwijderen terwijl de koppeling er nog in zit, anders gaat
+`node_modules` van de werkmap mee): `cmd /c rmdir "C:\wt-compliance-<DDMM>\data-project\wecall-app\node_modules"`, dan
+`.env` weg, dan `git -C projects/ventasol/ventasol worktree remove --force /c/wt-compliance-<DDMM>`.
 
 ## Stap 0: database bereikbaar
 
@@ -57,7 +85,9 @@ timeout 300000). Dat opent de tunnel naar core. Core onbereikbaar: stoppen en he
 
 ## Stap 1: meten (één bericht, parallel, alles EUR 0)
 
-1. **Code en regelboek:** `bash skills/compliance-run/scripts/code-check.sh`
+1. **Code en regelboek:** `bash skills/compliance-run/scripts/code-check.sh` (vanuit een schone checkout:
+   `... code-check.sh --repo C:/wt-compliance-<DDMM>`). Geeft de werkmap `NIET STARTEN` omdat hij achterloopt op
+   origin (niet omdat er eigen code in de keten zit): schone checkout maken en de check daarop herhalen.
 2. **Voormeting:** vanuit de app-map
    `npx tsx --tsconfig scripts/tsconfig.json scripts/_q-compliance-voormeting.ts`
    Standaardvenster: de laatste 35 saledagen tot en met gisteren. Alleen met reden afwijken (`--van`/`--tot`).
@@ -78,7 +108,7 @@ timeout 300000). Dat opent de tunnel naar core. Core onbereikbaar: stoppen en he
 | Signaal | Betekenis | Doen |
 |---|---|---|
 | code-check `NIET STARTEN` | De keten draait andere code of een ander regelboek dan origin/main | Stoppen. Melden welke bestanden het zijn. Niet zelf pullen |
-| code-check `[LET OP]` regelboekdocument noemt een hogere versie | Een nieuwe versie is beschreven maar niet geactiveerd | Melden en vragen. Nooit zelf activeren. **Uitzondering v5** (was v4.4: de tweede aanbieder bij 3.18 (ACM; tot 04-11 een eigen punt 3.20, Kayra liet het opgaan in 3.18), 3.21 voicelog tegen de offerte, plus de feedback van Kayra en Talar; nieuw document `wecall-ai/99-regelboek-v5.md`, de code-check meldt dat als nieuwer regelboekdocument): klaargezet 03-11-2026 en op 04-11 live gezet maar uit, en Javi gaf die dag de go om hem bij de eerstvolgende run aan te zetten ("zet alles maar live, dan werkt het vanaf volgende run"). Dus bij die run eerst aanzetten, vóór de go-vraag voor het geld: `"v5"` achteraan `VERSIE_VOLGORDE` (de scorer leest dan vanzelf doc 99), `scripts/apply-regelboek-v5.ts` (DRY, daarna `--run` als aparte opdracht), pushen en de deploy afwachten, preflight (33 criteria). De migratie zet ook de nieuwe vraagtekst van 3.18 (bestaande data; noem dat bij de go). De runners weigeren tot die tijd een nieuwe betaalde run (`v5Poort`, bewust op v4.3: `--zonder-v5`). Stappen: regelboek v5 §10. **Plan Javi (03-11 avond):** na Kayra's feedbackmail v5 af maken (verwerkt 04-11, ook haar antwoorden op de negen vragen), dan opslaan en live zetten met v5 klaargezet maar uit, en aanzetten als eerste stap van deze run. De code van v5, verduurzaming afgeraden en de taalpoort staat sinds 04-11-2026 op main (`445de464c6`, v5 uit; uitleg in `data-project/sessions/2026-11-03-regelboek-v5.md`, "Live gezet 04-11"). Bij deze run dus alleen: "v5" achteraan VERSIE_VOLGORDE, de migratie, pushen en de deploy. Let op: in de gedeelde werkmap stonden op 04-11 `Sidebar.tsx`, `ai/pages.ts` en `regression/run.ts` nog zonder het werk van Daan van die dag; zet v5 aan in een checkout op origin/main, niet vanuit de werkmap |
+| code-check `[LET OP]` regelboekdocument noemt een hogere versie | Een nieuwe versie is beschreven maar niet geactiveerd | Melden en vragen. Nooit zelf activeren. Geeft Javi de go om een klaargezette versie bij deze run aan te zetten: als eerste stap, vóór de go-vraag voor het geld, in een schone checkout. De versie achteraan `VERSIE_VOLGORDE`, de migratie van die versie (DRY, daarna `--run` als aparte opdracht), pushen en de deploy afwachten, preflight met het nieuwe aantal criteria, en de mini-proef (stap 4b). Raakt de migratie bestaande data (bij v5 de vraagtekst van 3.18), noem dat bij de go. Zo ging v5 op 05-11-2026 (`a1ea71c9b1`, `apply-regelboek-v5.ts`; uitleg in `data-project/sessions/2026-11-03-regelboek-v5.md`) |
 | Voormeting §2: open compliance-run | Er loopt al iets, of er is iets blijven hangen. Mogelijk al betaald | Stoppen. Met `_check-batches.ts` en het BATCH-ID uit RUNS.md uitzoeken. Nooit eromheen |
 | Voormeting §2: open run van een andere soort (bijv. `klant`) | Raakt deze run niet, maar er is misschien al betaald | Eén regel in het go-verzoek |
 | §3 TE SCOREN per dag | Dit gaat mee | Controleren: vallen de dagen na de vorige run (§2 saledagen)? Staan er oudere dagen bij, dan zijn dat nakomers. Apart benoemen |
@@ -97,15 +127,23 @@ Vanuit de app-map, met het venster uit de voormeting (de laatste regel van §7 g
 - **`KLAAR OM TE SCOREN` moet gelijk zijn aan TE SCOREN uit de voormeting.** Anders eerst verklaren.
 - `STAP 1 brug` of `STAP 2 registreer` groter dan 0: de nachttaak `Wecall-Compliance-Brug` liep
   achter. Eerst gratis bijwerken met hetzelfde commando plus `--run` (zonder `--score`), dan de DRY opnieuw.
+- **De laatste saledag is 's ochtends nog niet klaar.** Vast patroon (gemeten 05-11): om 03:15, als de nachtelijke brug
+  draait, is pas ongeveer de helft van gisteren getranscribeerd; de rest volgt in de ochtend, tot ongeveer 10 à 14 uur. De
+  transcriptie loopt overdag gewoon door (05-11 09:09: 139 per halfuur); eerst meten, niet aannemen dat hij stilligt.
+  Mist de voormeting (§5) nog wervingslegs van de laatste dag: geef die legs voorrang (`priority = -1` in `corpus.leg`,
+  met een snapshot van de oude prioriteit; voorbeeld `scripts/_prio-woensdag-0511.ts`, met `--terug --run` om het terug
+  te zetten), wacht tot ze getranscribeerd en gestript zijn, draai dan de brug (`--run` zonder `--score`) en daarna
+  voormeting, DRY en preflight opnieuw. Run 134: 20 legs om 09:10 op voorrang, om 09:46 klaar. Een dag laten liggen alleen
+  als Javi dat kiest.
 - Zet in de DRY geen `--max-eur`: de auto-mode-classifier weigerde de DRY met die vlag op 19-10, zonder vlag ging hij door.
 - Raming en band staan onder `raming:`.
 
 **Zoekstap (EUR 0):** de te scoren gesprekken hebben nog geen oordeel, dus de raming per gesprek komt
 uit een steekproef van recente gesprekken (alleen DRY; met `--run` weigert het script dit):
 `npx tsx --tsconfig scripts/tsconfig.json scripts/misleiding-extractie.ts --steekproef 40`
-Neem `Raming per gesprek` en de band over. Na de eerste echte run rekent het script met de gemeten
-uitvoer (staat erbij); daarvoor is de uitvoer een aanname. Ter referentie 02-11 (60 gesprekken,
-uitvoer nog niet gemeten): EUR 0,026 per gesprek, band 0,020 tot 0,045.
+Neem `Raming per gesprek` en de band over. Het script rekent met de gemeten uitvoer van de vorige echte run.
+Ter referentie run 134 (05-11, 215 gesprekken): raming EUR 8,17, werkelijk EUR 9,92 (EUR 0,046 per gesprek, 21% boven
+de raming), 8 minuten, uitvoer 5.146 tokens per gesprek.
 Controleer ook dat de gewone DRY zonder vlaggen `Gesprekken geselecteerd: 0` geeft (of alleen
 gesprekken die een vorige week zijn blijven liggen: benoemen).
 
@@ -116,11 +154,29 @@ gesprekken die een vorige week zijn blijven liggen: benoemen).
 compliance-laag, dus ook de niet-sales uit §4. Het verschil moet precies het aantal `geen salesgesprek` zijn.
 Zijn raming (EUR 0,45 per gesprek) is verouderd; gebruik die van de DRY.
 
+## Stap 4b: mini-proef (kost geld, eigen go)
+
+**Wanneer:** bij elke nieuwe regelboekversie, en bij elk nieuw soort verzoek in de batch (zoals het uitleesverzoek van
+3.21 in v5). Niet bij een gewone weekrun op een bekend regelboek.
+
+**Waarom:** run 134 (05-11) liep twee keer stuk op iets wat 5 gesprekken ook hadden laten zien: de Batch-API weigerde het
+nieuwe 3.21-verzoek (custom_id met een dubbele punt), en daarna stond 3.21 bij 112 van 113 gesprekken onterecht op fout
+(het offertebedrag in Salesdock is zonder btw). Het eerste vangt `runBatch` nu zelf af (custom_id's worden vóór het
+indienen getoetst); het tweede alleen door naar echte uitkomsten te kijken.
+
+**Hoe:** 5 gesprekken uit het venster (verschillende dagen, leveranciers en adviseurs; bij een nieuw criterium vooral
+gesprekken waar het geldt), via het echte script met `--records <r1,r2,...> --run --score --max-eur <M>`, zonder zoekstap
+tenzij die ook nieuw is. Eerst een DRY met dezelfde `--records`. Kosten: ongeveer 5 x het bedrag per gesprek plus wat
+duurder door weinig cache (reken op EUR 2 à 3). **Go van Javi met het bedrag**, net als de grote run. Daarna per gesprek
+de nieuwe criteria nalezen (citaat, bijlage, oordeel); de alarmbel werkt pas bij 20 of meer. Klopt het niet: niet aan de
+grote run beginnen. De 5 gesprekken zijn daarna gescoord en gaan niet nog eens mee.
+
 ## Stap 5: kosten
 
-- **Raming:** uit de DRY (gebaseerd op de laatste v4.x-batches).
+- **Raming:** uit de DRY (gebaseerd op de laatste batches).
 - **Verwacht:** aantal x het hoogste bedrag per gesprek van de laatste drie runs (voormeting §2).
-  Ter referentie: EUR 0,288 tot 0,329 per gesprek in oktober 2026.
+  Ter referentie: EUR 0,288 tot 0,329 per gesprek in oktober 2026 (v4.3); EUR 0,324 bij de eerste v5-run (run 134,
+  215 gesprekken, raming 84,56, werkelijk 69,61).
 - **`--max-eur`:** de hoogste van de bovenkant van de band en het verwachte bedrag, naar boven
   afgerond op tientallen. Het script toetst dit plafond op de raming vóór het indienen.
   Het is een vangnet, geen hard plafond op de werkelijke uitgave.
@@ -149,6 +205,7 @@ rem KOST TOKENS (scorer raming EUR <r>, band <a>-<b>; zoekstap max EUR <Z>): all
 rem Alleen een regel "BATCH-ID: msgbatch_..." in het log betekent betaald.
 rem start /b: dit proces en zijn kinderen negeren Ctrl+C (run 103, poging 1). < NUL: "Terminate batch job (Y/N)?" blijft niet hangen.
 rem negeer-ctrl-c.cjs: elk node-proces negeert Ctrl+C/Ctrl+Break en schrijft ze in signalen.log (run 121).
+rem Vanuit een schone checkout: cd /d C:\wt-compliance-<DDMM>\data-project\wecall-app
 cd /d C:\Users\javim\Desktop\Executive_assistant\projects\ventasol\ventasol\data-project\wecall-app
 set NODE_OPTIONS=--require C:\tmp\wecall-compliance-<DDMM>\negeer-ctrl-c.cjs
 set LOG=C:\tmp\wecall-compliance-<DDMM>\run-<versie>.log
@@ -179,14 +236,16 @@ $prin = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -Logo
 Register-ScheduledTask -TaskName 'Wecall-Compliance-<N>' -Action $act -Settings $set -Principal $prin -Force
 ```
 
-**RUNS.md-blok** direct onder de inleiding van `## Nu actief` (boven het eerste `### `-blok):
+**RUNS.md-blok** direct onder de inleiding van `## Nu actief` (boven het eerste `### `-blok). Windows-paden in dat blok:
+controleer na het schrijven of er geen tab of regelovergang in staat (`grep -nP '\t' RUNS.md`). In run 134 werden
+`C:\tmp\...\run-v5.cmd` zo `C:<tab>mp...` en een afgebroken regel (`\t` en `\r` als stuurteken gelezen).
 
 ```
 ### <N>. COMPLIANCE-BATCH <versie> + ZOEKSTAP misleiding-v2 · SALEDAGEN <eerste> t/m <laatste> (LEV) · ⏳ KLAARGEZET <datum>, WACHT OP GO JAVI · werk-PC · raming EUR <r> (band <a>-<b>) + zoekstap EUR <z>
 
 - **Wat:** <aantal> nooit beoordeelde salesgesprekken (<per dag>). Regelboek <versie>. Materiaalpoort houdt <x> tegen.
   <y> met een ouder oordeel bewust niet. Daarna de zoekstap misleiding-v2 (max EUR <Z>) over alles wat vanaf 03-11-2026 is
-  beoordeeld en nog niet doorzocht; raakt de score niet. "Leveranciers noemen" in validatie.
+  beoordeeld en nog niet doorzocht; raakt de score niet. "Verduurzaming afgeraden" in validatie.
 - **Voorcontrole <datum> (EUR 0):** code-check OK · voormeting · DRY · preflight ALLE CONTROLES GROEN · geen open batch.
   <elke verklaarde afwijking in één zin>
 - **Startbestand:** `C:\tmp\wecall-compliance-<DDMM>\run-<versie>.cmd`. **Log:** `...\run-<versie>.log`.
@@ -204,8 +263,8 @@ Kort en volledig. Volgorde:
 2. **Wat niet meegaat en waarom:** poort (aantal en belangrijkste reden), ouder oordeel,
    tweede sales (§3b), oude achterstand (§6).
 3. **Gecontroleerd:** in één regel per controle, met de uitkomst. Noem elke verklaarde afwijking.
-4. **Kosten:** tabel met per regel scorer en zoekstap: raming, verwacht, `--max-eur`; en de doorlooptijd (scorer 35 tot
-   50 minuten, zoekstap daarna; de duur van de zoekstap staat na de eerste run in RUNS.md).
+4. **Kosten:** tabel met per regel scorer en zoekstap: raming, verwacht, `--max-eur`; en de doorlooptijd (scorer 30 tot
+   50 minuten, zoekstap daarna ongeveer 10 minuten; run 134: 33 en 8 minuten voor 215 gesprekken).
 5. Sluit af met: *"Geef je een go voor de compliance-run, max EUR <M>, plus de zoekstap max EUR <Z>?"*
 
 ## Stap 8: na de go starten en bewaken
@@ -229,20 +288,40 @@ Kort en volledig. Volgorde:
    (`misleiding-extractie.ts --run --max-eur <Z>`) volgt de bestaande batch via het schijfgeheugen in `C:\tmp\wecall-misleiding\`.
    "Batch ingestuurd, wachten op Anthropic" in het log is nog niet betaald, alleen een BATCH-ID-regel wel.
 5. Fout, `^C` of `GEWEIGERD`: niet opnieuw starten. Eerst `_check-batches.ts`, dan melden.
+   **Mislukt vóór het indienen** (geen BATCH-ID in het log, bijvoorbeeld `Batch NIET ingediend: ... ongeldige custom_id`
+   of `Batch create 400`): de runner sluit zijn eigen ai_run dan af als error, EUR 0, met de reden in de notitie
+   (sinds 05-11; poging 1 van run 134, ai_run 499, moest nog met de hand). Het log zegt `afgesloten als error (EUR 0)`.
+   Hij sluit alleen als zeker is dat er niets staat: de fout kwam vóór de regel `indienen: ...`, of de API weigerde met
+   een 4xx of 529. Zegt het log `blijft OPEN`, dan staat er al een batch of is het onzeker (geen antwoord, een andere
+   5xx, een antwoord zonder batch-ID, schijfgeheugen niet te schrijven): eerst `_check-batches.ts`, hervatten, nooit
+   opnieuw indienen. Een 5xx bij het indienen wordt sinds 05-11 ook niet meer automatisch herhaald (kans op een tweede rekening).
+   Een fout custom_id wordt sinds 05-11 vóór het indienen gevonden (`runBatch` toetst elk verzoek op het patroon van de
+   Batch-API en op dubbele id's, `src/lib/compliance/batch-indienen.ts`); er gaat dan niets de deur uit.
 
 ## Stap 9: klaar en nameten
 
 1. Log eindigt op `klaar ... (scorer exit 0, zoekstap exit 0)`. Dan vanuit de app-map:
    `npx tsx --tsconfig scripts/tsconfig.json scripts/_q-compliance-nameting.ts <ai_run_id>`
-   Moet geven: alle records in `ai_evaluation` op het huidige regelboek, criteriumscores = n x 32 (n x 33 zodra
-   v5 actief is), geen lege adviseurs. Elke `[STUK]` of `[LET OP]` uitzoeken en melden.
-   **Eerste run op v5: het echte effect per criterium.** Zet per criterium de verdeling C / I / MN van deze run naast
-   die van de laatste v4.3-weken, vooral 4.1 (verwacht: veel minder I), 3.1 en 3.2 (verwacht: meer I, zonnepanelen),
-   2.2, 3.14 en 3.18. Regelboek v5 §10 noemt per criterium de bovengrens die vooraf is gemeten. Javi krijgt de tabel.
-   **Eerste run op v5 (3.21, verbruik tegen de offerte):** elke "afwijkend" nalezen tegen het transcript en de
-   Salesdock-offerte (de bijlage staat bij 3.21 in het gespreksdossier: voicelog tegenover offerte, getal naast
-   getal), en de mens-nakijken-redenen tellen (niet genoemd, onverstaanbaar, geen offerte). Precisie aan Javi
-   (besluit 7, `2026-11-02-compliance-besluiten.md`). Alleen aantallen en recordnummers in RUNS.md.
+   Moet geven: alle records in `ai_evaluation` op het regelboek van de run, criteriumscores = n x 33 (v5,
+   `VERWACHT_CRITERIA`), geen lege adviseurs. Elke `[STUK]` of `[LET OP]` uitzoeken en melden.
+   **Alarmbel (onderaan de nameting, sinds 05-11):** per criterium de verdeling van deze run (C, I, NvT, MN) naast de
+   vorige 3 weken. `[LET OP]` bij Correct 0 van 20 of meer beoordeeld, bij Incorrect boven 90% van de beoordeelde
+   terwijl het de vorige 3 weken onder 80% lag (of er geen vergelijking is), en bij een verschuiving van Incorrect of NvT
+   van meer dan 30 procentpunt. **Bij een `[LET OP]`: eerst uitzoeken** (citaten, bijlage, de code van dat criterium),
+   pas daarna cijfers aan Javi of een bericht aan het team. Getoetst 05-11 op acht runs: 0 valse alarmen; de 3.21-stand
+   van run 134 vóór de btw-fix (1 Correct, 112 Incorrect) had alarm gegeven. Na een nieuwe regelboekversie de tabel
+   per criterium ook aan Javi (bij v5: 4.1 35 naar 19% fout, 3.1 62 naar 71%, 3.3 8 naar 22%).
+   **Mens nakijken bestaat in de database niet als verdict.** Het is `NietVanToepassing` plus `needs_human_review = true`
+   (de nameting toont het als MN). Sinds 05-11 weigert de database elke andere waarde
+   (`ai_criterion_score_verdict_check`). Herstel of herberekening altijd via de echte codepaden (`finalizeAll`,
+   `toetsAlsOordeel`), nooit met de hand een verdict-tekst: de tussenstap van 05-11 schreef 113 keer 'MensNakijken' weg.
+   **3.21 (verbruik en maandbedrag in de voicelog tegen de offerte):** elke "afwijkend" nalezen tegen het transcript en
+   de Salesdock-offerte (de bijlage bij 3.21 in het gespreksdossier: voicelog tegenover offerte, getal naast getal), en
+   de mens-nakijken-redenen tellen (niet genoemd, onverstaanbaar, geen offerte, teruglevering). Let op de btw: Salesdock
+   (`estimated_cost`) staat zonder btw; bij een huishouden vergelijkt de toets met x 1,21, bij een bedrijf niet. Heeft de
+   offerte teruglevering, dan is een verschil in maand- of jaarbedrag "niet vast te stellen" (nakijken), geen fout; het
+   verbruik blijft hard (`verbruik-toets.ts`, fix `da85cf20bd`). Run 134 na de fix: Correct 30, Incorrect 14, nakijken
+   69. Alleen aantallen en recordnummers in RUNS.md.
    **Verduurzaming afgeraden (deel C van de zoekstap, sinds 03-11-2026, niet in de score):** de runregel "Verduurzaming
    afgeraden" geeft afgeraden / niet / onduidelijk. Na de eerste run elke "afgeraden" nalezen tegen het transcript
    (`compliance.ai_verduurzaming_afraden`); de precisie gaat naar Javi. Pas na zijn akkoord `VERDUURZAMING_VRIJGEGEVEN`
@@ -250,11 +329,11 @@ Kort en volledig. Volgorde:
    Daarna de zoekstap: `npx tsx --tsconfig scripts/tsconfig.json scripts/_q-misleiding-nameting.ts <ai_run_id zoekstap>`
    Moet geven: doorzocht = gelukt, leveranciersoordelen = doorzocht, geen "hersteld = ja" zonder moment. Elke `[LET OP]` uitzoeken.
    Zoekstap overgeslagen of exit niet 0: melden, niet zelf opnieuw starten zonder go.
-   **Zolang "leveranciers noemen" in validatie staat:** dezelfde nameting met `--valideer` (elke "fout" en 10 gesprekken
-   met "goed", met het transcript ernaast). Lees elke "fout" na tegen punt 5 van
+   **Precisie "leveranciers noemen" (na elke run, het blok is vrijgegeven):** dezelfde nameting met `--valideer` (elke
+   "fout" en 10 gesprekken met "goed", met het transcript ernaast). Lees de "fout"-gevallen na tegen punt 5 van
    `data-project/sessions/2026-11-02-compliance-besluiten.md` (terecht / onterecht / twijfel) en zoek in de "goed"-steekproef
    naar gemiste fouten. Rapporteer aan Javi: precisie (terecht van alle "fout"), gemiste fouten in de steekproef, en de
-   onterechte met hun oorzaak. Doel: minstens 9 van de 10 terecht; pas dan kan het blok voor anderen zichtbaar worden.
+   onterechte met hun oorzaak. Doel: minstens 9 van de 10 terecht; lager = melden met het voorstel het blok dicht te zetten.
    Geen transcripttekst in RUNS.md of een commit: alleen aantallen en recordnummers.
 2. **RUNS.md-blok bijwerken** naar de vorm van run 110: kop `✅ ... KLAAR <datum tijd>, <n>/<n>, werkelijk
    EUR <x> (raming <r>)`, en een regel **Uitkomst** met exit, ai_run-id, EUR per gesprek, doorlooptijd,
@@ -270,6 +349,7 @@ Kort en volledig. Volgorde:
   (`--steekproef` is alleen voor de raming en weigert met `--run`).
 - Geen toewijzing aan beoordelaars (Kayra en Talar). Dat is een aparte stap.
 - Niet committen of pushen. De `_q-`-kopieën in `wecall-app/scripts/` blijven untracked, zoals alle `_`-scripts.
+  (Uitzondering: het RUNS.md-blok en, na een fix, de fix zelf; altijd via een schone checkout tegen origin.)
 
 ## Herkomst
 
@@ -297,4 +377,14 @@ Opgebouwd op 19-10-2026 uit run 117 en de vorige runs 95, 103 en 110. Lessen die
   de tweede leg. Registreren van de Taakplanner-taak werkte deze keer wel. Doorlooptijd 27 min voor 201 gesprekken.
 - 02-11 (besluiten Javi, punt 1 en 5): de zoekstap misleiding-v2 is vast onderdeel, na de scorer in hetzelfde startbestand.
   Alleen nieuwe analyses (vanaf 03-11), Batch-API, Sonnet 5, effort low, instructie en voicelogtekst in de cache. Raming
-  02-11 uit 60 gesprekken: EUR 0,026 per gesprek (uitvoer nog aangenomen). Eerste echte run: de weekrun van 09-11.
+  02-11 uit 60 gesprekken: EUR 0,026 per gesprek (uitvoer nog aangenomen). Eerste echte run: run 134 op 05-11
+  (EUR 0,046 per gesprek gemeten).
+- 05-11 (run 134, eerste run op v5, 215 gesprekken, EUR 79,53): drie dingen gingen mis, alle drie hersteld.
+  (1) De zoekstap en de preflight kozen alleen oordelen op `v4%`, dus na de run 0 gesprekken; nu `VERSIES_VANAF_V4` in
+  `rulebook-changes.ts` met een test die `LIKE 'v4%'` verbiedt (`a5490cdb19`). (2) Poging 1 werd bij het indienen
+  geweigerd: het custom_id van het 3.21-verzoek had een dubbele punt (`da59615ae9`). Niets betaald, maar ai_run 499 bleef
+  open staan en sloot de 215 records uit; met de hand afgesloten. (3) 3.21 stond bij 112 van 113 onterecht op fout: het
+  offertebedrag zonder btw tegen het gesproken bedrag met btw (`da85cf20bd`). Maatregelen daarna: custom_id-toets vóór het
+  indienen en een mislukte run die zichzelf afsluit (`batch-indienen.ts`), een database-slot op het verdict, de alarmbel
+  in de nameting, de mini-proef (stap 4b), en deze skill draait vanuit een schone checkout als de werkmap achterloopt.
+  Woensdag ging mee na voorrang voor 20 wervingslegs (stap 3).

@@ -4,8 +4,15 @@
 #   1. Welk regelboek is op dit moment het beste (origin/main), en draait de werkmap dat ook?
 #   2. Draait de compliance-keten in de werkmap exact de code van origin/main?
 # Wijzigt niets: alleen `git fetch`, geen pull, stash of reset (andere chats werken in dezelfde map).
+#
+# Standaard de gedeelde werkmap. Draait de run vanuit een schone checkout (omdat de werkmap achterloopt, run 134),
+# geef die dan mee: code-check.sh --repo C:/wt-compliance-<DDMM> [ingangen...]
 set -u
 REPO="C:/Users/javim/Desktop/Executive_assistant/projects/ventasol/ventasol"
+if [ "${1:-}" = "--repo" ]; then
+  [ -n "${2:-}" ] && [ -d "$2" ] || { echo "[STUK] --repo zonder bestaande map"; exit 1; }
+  REPO="$2"; shift 2
+fi
 APP="$REPO/data-project/wecall-app"
 TMP="${TMPDIR:-/tmp}/compliance-code-check.$$"
 mkdir -p "$TMP"
@@ -19,14 +26,30 @@ echo "=== Regelboek ==="
 versie() { grep -o 'VERSIE_VOLGORDE: readonly string\[\] = \[.*\]' | grep -o '"v[0-9.]*"' | tail -1 | tr -d '"'; }
 LOK=$(versie < "$APP/src/lib/compliance/rulebook-changes.ts")
 ORI=$(git -C "$REPO" show origin/main:data-project/wecall-app/src/lib/compliance/rulebook-changes.ts | versie)
-DOC=$(git -C "$REPO" show origin/main:data-project/wecall-ai/42-regelboek-v4.md 2>/dev/null \
-  | grep -o -E '^## (10\.0 )?v[0-9]+\.[0-9]+' | grep -o -E 'v[0-9]+\.[0-9]+' | sort -t. -k1.2,1n -k2,2n | tail -1)
-echo "  actief in werkmap: $LOK · actief op origin/main: $ORI · hoogste versiekop in 42-regelboek-v4.md: ${DOC:-?}"
 [ "$LOK" = "$ORI" ] || { echo "  [STUK] werkmap draait een ander regelboek dan origin"; STUK=1; }
-if [ -n "$DOC" ] && [ "$DOC" != "$ORI" ]; then
-  echo "  [LET OP] het regelboekdocument noemt $DOC, de code staat op $ORI: klaargezet maar niet actief? Melden, niet zelf activeren."
+# Hoofdversie van het actieve regelboek: v4.x leest doc 42, v5 leest doc 99 (regelboek-v5.ts, REGELBOEK_DOC_ACTIEF).
+MAJ=$(echo "$ORI" | grep -o -E '^v[0-9]+' | tr -d v)
+DOCS=$(git -C "$REPO" ls-tree --name-only origin/main data-project/wecall-ai/ | grep -i -E 'regelboek-v[0-9]' || true)
+if [ "$MAJ" = "4" ]; then
+  DOC=$(git -C "$REPO" show origin/main:data-project/wecall-ai/42-regelboek-v4.md 2>/dev/null \
+    | grep -o -E '^## (10\.0 )?v[0-9]+\.[0-9]+' | grep -o -E 'v[0-9]+\.[0-9]+' | sort -t. -k1.2,1n -k2,2n | tail -1)
+  echo "  actief in werkmap: $LOK · actief op origin/main: $ORI · hoogste versiekop in 42-regelboek-v4.md: ${DOC:-?}"
+  if [ -n "$DOC" ] && [ "$DOC" != "$ORI" ]; then
+    echo "  [LET OP] het regelboekdocument noemt $DOC, de code staat op $ORI: klaargezet maar niet actief? Melden, niet zelf activeren."
+  fi
+else
+  ACT=$(echo "$DOCS" | grep -i -E "regelboek-v${MAJ}([^0-9]|$)" | head -1)
+  echo "  actief in werkmap: $LOK · actief op origin/main: $ORI · document: ${ACT:-GEEN}"
+  [ -n "$ACT" ] || { echo "  [STUK] geen regelboekdocument voor $ORI op origin"; STUK=1; }
 fi
-NIEUW=$(git -C "$REPO" ls-tree --name-only origin/main data-project/wecall-ai/ | grep -i -E 'regelboek-v(4\.[4-9]|[5-9])' || true)
+# Een document voor een hogere hoofdversie dan de actieve (of v4.4 en hoger zolang v4 actief is) = klaargezet, niet actief.
+NIEUW=$(echo "$DOCS" | while read -r d; do
+  [ -z "$d" ] && continue
+  v=$(basename "$d" | grep -o -E 'regelboek-v[0-9]+(\.[0-9]+)?' | sed 's/regelboek-v//')
+  [ -z "$v" ] && continue
+  m=${v%%.*}; n=${v#*.}; [ "$n" = "$v" ] && n=0
+  if [ "$m" -gt "${MAJ:-0}" ] || { [ "$MAJ" = "4" ] && [ "$m" = "4" ] && [ "$n" -ge 4 ]; }; then echo "$d"; fi
+done)
 [ -n "$NIEUW" ] && echo "  [LET OP] nieuwere regelboekdocumenten op origin: $NIEUW"
 
 echo "=== Code van de compliance-keten ==="
