@@ -22,7 +22,8 @@
  *   4. Opruimen: --opruimen --map <map>   (verwijdert de .md-bestanden met gesprekstekst; tsv/txt blijven)
  *
  * Poorten: in de bron (of --pool 30d: alle LEV-sale/geen interesse <= 30 dagen) · fase nieuw · niet toegewezen,
- * gepland of dubbel · <= 115 km (alleen poort, nooit score) · LEV-contract niet geannuleerd · geen opt-out ·
+ * gepland of dubbel · werkgebied: < 120 km, of verder met passende batterij/panelen (25-11-2026; alleen poort, nooit
+ * score) · LEV-contract niet geannuleerd · geen opt-out ·
  * geen huurder volgens de klant · AI-oordeel niet "nee" (tenzij eigen koopwens of zelf bezig) · geen rode vlag
  * in de controle · geen actief belverbod · één dossier per klant · doorzetpoort. Bezit batterij/warmtepomp:
  * alleen gemarkeerd, per product beoordelen.
@@ -53,8 +54,11 @@ const MAP = arg("--map");
 const BRON = arg("--bron");
 const POOL_30D = arg("--pool") === "30d";
 const JAVI = "fcfb2940-05be-4fad-a2d1-5811bb4bcd1e";
-const MIN = 50;
-const MAX = 75;
+// Standaard 50 tot 75. `--max N` alleen als Javi zelf een ander aantal vraagt (24-11-2026: "nu wil ik alleen de 20
+// allerbeste"): dan is N het maximum én het doel, en beslist de grensrangorde de laatste plekken.
+const MAX = Number(arg("--max") ?? 75);
+if (!Number.isInteger(MAX) || MAX < 1 || MAX > 75) throw new Error(`--max moet een heel getal van 1 tot 75 zijn (kreeg ${arg("--max")})`);
+const MIN = Math.min(50, MAX);
 
 type Bev = {
   categorie?: string; label?: string; quote?: string; zekerheid?: number; product?: string | null;
@@ -65,6 +69,19 @@ const DAGEN = (d: string | null) => (d ? Math.floor((Date.now() - new Date(d).ge
 const lijst = (sqlIds: number[]) => sql`ARRAY[${sql.join(sqlIds.map((r) => sql`${r}::int`), sql`, `)}]`;
 const leesRecords = (p: string) => [...new Set(fs.readFileSync(p, "utf8").split(/\s+/).filter((x) => /^\d+$/.test(x)).map(Number))];
 const bestaat = (p: string) => fs.existsSync(p);
+
+// ── Werkgebied per product (Javi 25-11-2026) ──────────────────────────────────────────────────────
+// "thuisbatterijen en zonnepanelen mogen letterlijk in hele nederland geplaatst worden ... voor warmtepompen is het
+// ongeveer 120km". Hemelsbreed vanaf Zoeterwoude, zelfde maat als werkgebied-niveau.ts in de app (daar staat dezelfde
+// regel als leadInWerkgebied; hier bewust een eigen kopie, want dit script draait ook op een werkmap die achterloopt).
+// Kozijnen houden de 120 km (de adviseur schouwt ter plekke). Afstand blijft alleen een poort: nooit score of reden.
+const WP_KOZIJN_KM = 120;
+const OVERAL_IN_NL = ["thuisbatterij", "zonnepanelen"];
+const binnen120 = (l: GeanalyseerdeLead) => { const km = l.scores?.werkgebied?.afstandKm; return km != null && km < WP_KOZIJN_KM; };
+const batterijOfPanelenPast = (l: GeanalyseerdeLead) =>
+  (l.scores?.productScores ?? []).some((p) => OVERAL_IN_NL.includes(p.product) && (p.verdict === "geschikt" || p.verdict === "mogelijk"));
+/** Een score-regel buiten 120 km mag alleen over batterij of panelen gaan. */
+const ALLEEN_OVERAL = /batterij|accu|panel/i;
 
 // ── Bezit: zelfde patronen als _selectie-300-geselecteerd-2809.ts ─────────────────────────────────
 const BAT = "(thuisbatterij|thuisaccu|huisbatterij|batterij|accu)";
@@ -151,8 +168,8 @@ async function selecteer(map: string): Promise<void> {
   houd("fase nieuw", s.length);
   s = s.filter((l) => !l.assignee && !l.geplandVoor && !l.dubbelBij);
   houd("niet toegewezen / gepland / dubbel", s.length);
-  s = s.filter((l) => (l.scores?.werkgebied?.afstandKm ?? 999) <= 115);
-  houd("<= 115 km (alleen poort)", s.length);
+  s = s.filter((l) => binnen120(l) || batterijOfPanelenPast(l));
+  houd("werkgebied: < 120 km, of verder met passende batterij/panelen (alleen poort)", s.length);
   s = s.filter((l) => l.levContract !== "geannuleerd");
   houd("LEV-contract niet geannuleerd", s.length);
   s = s.filter((l) => l.scores?.optOut !== true);
@@ -264,6 +281,8 @@ async function selecteer(map: string): Promise<void> {
       bevBat.has(l.record) || trBat.has(l.record) ? `⚠ BATTERIJ in bezit/gepland (${[bevBat.has(l.record) ? "analyse" : "", trBat.has(l.record) ? "transcript" : ""].filter(Boolean).join("+")})` : "",
       bevWp.has(l.record) || trWp.has(l.record) ? `⚠ WARMTEPOMP in bezit/gepland (${[bevWp.has(l.record) ? "analyse" : "", trWp.has(l.record) ? "transcript" : ""].filter(Boolean).join("+")})` : "",
       POOL_30D && BRON && !bron.has(l.record) ? "uit een eerdere week" : "",
+      // Geen km op de kaart (alleen poort), wel wat er buiten 120 km nog mag.
+      !binnen120(l) ? "BUITEN 120 KM: alleen batterij of panelen (geen warmtepomp, geen kozijnen)" : "",
     ].filter(Boolean);
     // Bewust geen afstand op de kaart: die is alleen een poort (Javi 07-08 en 02-11-2026).
     const kop = `## ${i + 1}. #${l.record} · ${l.herkomst} · oordeel ${l.scores?.leadVerdict ?? "?"}${l.scores?.leadVerdict === "nee" ? " (AI NEE, wel eigen wens of zelf bezig)" : ""} · gesprek ${DAGEN(l.gesprekDatum)} dgn · contract ${l.levContract ?? "geen"}${l.scores?.eigendom === "waarschijnlijk-huurder" ? " · eigendom waarschijnlijk-huurder (REGISTERGOK, telt niet)" : ""}${waarsch.length ? ` · ${waarsch.join(" · ")}` : ""}`;
@@ -302,6 +321,9 @@ async function selecteer(map: string): Promise<void> {
     fs.writeFileSync(`${map}/lees-${String(p + 1).padStart(2, "0")}.md`, kaarten.slice(p * 25, p * 25 + 25).map((k) => k.lees).join("\n\n"), "utf8");
   }
   fs.writeFileSync(`${map}/kandidaten.txt`, s.map((l) => l.record).join("\n"), "utf8");
+  // Voor het voorstel: wie buiten 120 km ligt, mag alleen met batterij of panelen mee (werkgebied per product, 25-11-2026).
+  fs.writeFileSync(`${map}/buiten120.txt`, s.filter((l) => !binnen120(l)).map((l) => l.record).join("\n") + "\n", "utf8");
+  console.log(`buiten 120 km (alleen batterij/panelen): ${s.filter((l) => !binnen120(l)).length} van ${s.length}`);
   fs.writeFileSync(`${map}/kandidaten.tsv`, ["record\therkomst\toordeel\tdagen", ...s.map((l) =>
     `${l.record}\t${l.herkomst === "lev-sale" ? "sale" : "GI"}\t${l.scores?.leadVerdict ?? "?"}\t${DAGEN(l.gesprekDatum) ?? ""}`)].join("\n"), "utf8");
   const tel = (f: (l: GeanalyseerdeLead) => string) => {
@@ -354,6 +376,19 @@ function voorstel(map: string): void {
       if (r.soort) s.soort = r.soort;
       s.reden = `${s.reden} || 2e lezing: ${r.reden}`;
     }
+  }
+  // Werkgebied per product (25-11-2026): buiten 120 km telt alleen een score voor batterij of panelen. Een regel
+  // voor warmtepomp of kozijnen daar valt af als X. Ontbreekt buiten120.txt (kandidatenstap van voor 25-11), dan
+  // geldt de oude poort van 115 km nog voor die map en is er niets te controleren.
+  if (bestaat(`${map}/buiten120.txt`)) {
+    const ver = new Set(leesRecords(`${map}/buiten120.txt`));
+    let weg = 0;
+    for (const s of scores.values()) {
+      if (ver.has(s.record) && s.vlag !== "X" && !ALLEEN_OVERAL.test(s.product)) {
+        s.vlag = "X"; s.reden = `${s.reden} || buiten 120 km en geen batterij/panelen`; weg++;
+      }
+    }
+    if (weg) console.log(`Werkgebied: ${weg} lead(s) buiten 120 km zonder batterij/panelen in de productkolom, als X gemarkeerd.`);
   }
   const nietGelezen = kandidaten.filter((r) => !scores.has(r));
   if (nietGelezen.length) {

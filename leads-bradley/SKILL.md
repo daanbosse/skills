@@ -18,13 +18,20 @@ Bradley. Twijfelgevallen gaan apart naar Javi; hij beslist.
 - **Alleen de fase Geselecteerd.** Nooit toewijzen, nooit naar Steam, ook niet als Javi "doorzetten" zegt. Alleen
   toewijzen als hij in dat bericht zelf een adviseur noemt.
 - **Minimaal 50, maximaal 75.** Het script weigert meer dan 75. Nooit aanvullen met leads onder de 3. Haalt de week
-  geen 50: melden en `--pool 30d` voorstellen, niet zelf doen.
+  geen 50: melden en `--pool 30d` voorstellen, niet zelf doen. Vraagt Javi zelf een ander aantal (24-11: "nu wil ik
+  alleen de 20 allerbeste"), geef dan `--max N` mee aan `--voorstel` én `--kies`: N is dan het doel en het maximum, en de
+  grensrangorde beslist de laatste plekken. Lees en score de hele week toch volledig.
 - **Elke kandidaat zelf lezen**, in deze chat en met één schaal. Geen lezers in subagents: de schaal moet over de hele
   week gelijk zijn.
 - **Niet sorteren op AI-oordeel, verkoopkans, leadscore of ster.** Gemeten op 185 doorgezette leads (07-08-2026): alle
   groepen 23 tot 28% offerte. Dat is ruis.
-- **Afstand is alleen een poort (115 km).** Nooit in een score, een reden of een rangorde. Javi 07-08 en 02-11-2026:
-  *"met afstand hoef je geen rekening te houden in scores"*. De kaart toont bewust geen km.
+- **Afstand is alleen een poort, per product (sinds 25-11-2026).** Javi: *"thuisbatterijen en zonnepanelen mogen
+  letterlijk in hele nederland geplaatst worden ... voor warmtepompen is het ongeveer 120km"*. Dus: thuisbatterij en
+  zonnepanelen overal, warmtepomp en kozijnen tot 120 km hemelsbreed. Een lead verder dan 120 km komt alleen door als
+  batterij of panelen passen; de kaart zegt dan "BUITEN 120 KM: alleen batterij of panelen", en zo'n lead score je
+  alleen op batterij of panelen. Het voorstel zet een lead buiten 120 km zonder batterij of panelen in de productkolom
+  automatisch op X. Nooit in een score, een reden of een rangorde (Javi 07-08 en 02-11-2026: *"met afstand hoef je geen
+  rekening te houden in scores"*). De kaart toont bewust geen km.
 - **Belverbod (`compliance.bel_verbod`) is heilig.** De poort zit in de selectie en wordt vlak voor het zetten opnieuw
   getoetst.
 - **Gesprekstekst blijft in `C:/tmp`** en gaat aan het eind weg (`--opruimen`). Transcripten zijn niet PII-vrij. In de
@@ -62,7 +69,7 @@ Duurt ongeveer 20 seconden. Poorten, in deze volgorde:
 1. in de bron
 2. fase nieuw
 3. niet toegewezen, gepland of dubbel
-4. hooguit 115 km
+4. werkgebied: binnen 120 km, of verder als batterij of panelen passen (heel Nederland, sinds 25-11-2026)
 5. LEV-contract niet geannuleerd
 6. geen opt-out
 7. geen huurder volgens de klant (de registergok telt niet)
@@ -83,6 +90,8 @@ Het script meldt ook wat er al op Geselecteerd staat. Staat daar al iets, noem d
 komt in dezelfde tab.
 
 Ijkpunt: RUNS 130 (984 analyses) gaf 238 kandidaten. Grootste afvallers waren AI-"nee" (403) en meer dan 115 km (259).
+Sinds 25-11-2026 valt die tweede poort grotendeels weg: buiten 120 km gaan alleen leads zonder passende batterij of
+panelen eruit. Het script schrijft `buiten120.txt` en meldt hoeveel kandidaten buiten 120 km liggen.
 
 ## Stap 2: elke kaart lezen en scoren
 
