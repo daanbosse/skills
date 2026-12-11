@@ -25,13 +25,14 @@ async function stroom(naam: string, herkomst: string, records: number[]) {
   const lijst = sql.join(records.map((r) => sql`${r}`), sql`, `);
   const rijen = (await db.execute<{
     record: number; herkomst: string | null; lead: string | null; situatie: boolean; klant_zei: boolean;
-    ok: boolean | null; fouten: string[] | null;
+    ok: boolean | null; fouten: string[] | null; bescherming: string | null;
   }>(sql`
     SELECT d.record::int AS record, d.herkomst, d.dossier->>'lead' AS lead,
       COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(d.dossier->'situatie') = 'array' THEN d.dossier->'situatie' END), 0) > 0 AS situatie,
       COALESCE(jsonb_array_length(CASE WHEN jsonb_typeof(d.dossier->'klantZei') = 'array' THEN d.dossier->'klantZei' END), 0) > 0 AS klant_zei,
       (d.dossier->'controle'->>'ok')::boolean AS ok,
-      ARRAY(SELECT jsonb_array_elements_text(COALESCE(d.dossier->'controle'->'fouten', '[]'::jsonb))) AS fouten
+      ARRAY(SELECT jsonb_array_elements_text(COALESCE(d.dossier->'controle'->'fouten', '[]'::jsonb))) AS fouten,
+      d.dossier->'bescherming'->>'leadWas' AS bescherming
     FROM compliance.klant_dossier d WHERE d.record IN (${lijst})`)).rows;
   const met = new Set(rijen.map((r) => Number(r.record)));
   const ontbreekt = records.filter((r) => !met.has(r));
@@ -49,10 +50,26 @@ async function stroom(naam: string, herkomst: string, records: number[]) {
   const af = rijen.filter((r) => r.ok === false);
   console.log(`  controle: ${rijen.filter((r) => r.ok === true).length} goed · ${af.length} afgekeurd · ${rijen.filter((r) => r.ok == null).length} zonder controle`);
   if (af.length) {
+    // Per soort, niet per letterlijke tekst: elke rode vlag en elk product heeft een eigen tekst,
+    // en per tekst viel een rij van 8 losse rode vlaggen buiten de top (RUNS 145 meldde er 3).
     const reden = new Map<string, number>();
-    for (const r of af) for (const f of r.fouten ?? []) { const k = f.slice(0, 70); reden.set(k, (reden.get(k) ?? 0) + 1); }
-    for (const [k, v] of [...reden.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)) console.log(`    ${String(v).padStart(4)}  ${k}`);
+    for (const r of af) for (const k of new Set((r.fouten ?? []).map(soort))) reden.set(k, (reden.get(k) ?? 0) + 1);
+    for (const [k, v] of [...reden.entries()].sort((a, b) => b[1] - a[1])) console.log(`    ${String(v).padStart(4)}  ${k}`);
   }
+  // Sinds 24-11-2026 zet klant-llm.ts een lead met een beschermvlag zelf op nee (pasBeschermingToe).
+  const beschermd = rijen.filter((r) => r.bescherming);
+  if (beschermd.length) console.log(`  bescherming: ${beschermd.length} door de code op nee gezet (model zei: ${[...new Set(beschermd.map((r) => r.bescherming))].map((l) => `${l} ${beschermd.filter((r) => r.bescherming === l).length}`).join(" · ")})`);
+}
+
+/** Een controlefout naar zijn soort (de teksten staan in samenvatting-controle.ts). */
+function soort(f: string): string {
+  if (f.startsWith("Rode vlag")) return "Rode vlag (bescherming), maar de lead is niet nee of er is een voorstel";
+  if (f.startsWith("Lead twijfel")) return "Lead twijfel, maar er past geen product en de klant noemde zelf niets";
+  if (/^De klant is zelf met .* bezig/.test(f)) return "Eigen productwens van de klant niet in het voorstel";
+  if (f.startsWith("De samenvatting noemt niet dat de klant zelf")) return "Eigen productwens van de klant niet in de samenvatting";
+  if (f.startsWith("Het voorstel (")) return "Het voorstel staat niet in de samenvatting";
+  if (f.startsWith("Stelt ")) return "Voorstel tegen de eigen afweging in (past niet of heeft al)";
+  return f.slice(0, 80);
 }
 
 async function main() {

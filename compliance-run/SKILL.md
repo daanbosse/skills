@@ -29,8 +29,9 @@ kloppen. Na zijn go start de run en wordt hij bewaakt tot de cijfers in de datab
   uitkomst op de pagina Misleidingen zodra de zoekstap klaar is. Daarom na elke run meteen de precisie meten (stap 9,
   doel minstens 9 van de 10 "fout" terecht). Zakt die eronder: direct aan Javi, met het voorstel om het blok weer dicht
   te zetten. (Tot 05-11 stond hier ten onrechte "in validatie".)
-- **"Verduurzaming afgeraden" staat wel in validatie** (`VERDUURZAMING_VRIJGEGEVEN = false`, alleen admins): niet als
-  uitkomst aan anderen melden tot Javi de precisie heeft gezien.
+- **"Verduurzaming afgeraden" is sinds 06-11 ook vrijgegeven** (`VERDUURZAMING_VRIJGEGEVEN = true`, `4a6f981766`: alleen de
+  nagelezen terechte uitspraken). Na elke run de "afgeraden"-gevallen nalezen en de precisie aan Javi (run 150: 6 van 10
+  terecht, 4 twijfel, 0 onterecht). (Tot 23-11 stond hier ten onrechte "in validatie".)
 - **Niets aan de werkmap doen:** niet pullen, stashen of resetten. Andere chats werken in dezelfde map.
 - **Loopt de werkmap achter op origin, draai dan vanuit een schone checkout** (zie "Schone checkout" hieronder).
   Run 134 (05-11): de werkmap miste werk van Daan in `src/db/schema/index.ts` en `steam-payload.ts`, de code-check

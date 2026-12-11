@@ -155,6 +155,9 @@ analyseren"), zonder fouten. De geen-interesse-DRY ververst eerst de belhistorie
    `npx tsx --tsconfig scripts/tsconfig.json scripts/_q-klantanalyse-nameting.ts --map <map>`
    Moet geven: elk record uit beide lijsten heeft een dossier met de juiste herkomst, met situatie, en
    (bijna) allemaal met klantuitspraken. Plus kosten per stroom, het lead-oordeel en de controle.
+   De afkeurredenen staan per soort (sinds 24-11; daarvoor per letterlijke tekst, waardoor losse rode
+   vlaggen buiten de top 5 vielen). De regel `bescherming:` telt de leads die de code zelf op nee zette
+   omdat het model een beschermvlag vastlegde (`pasBeschermingToe` in klant-llm.ts, sinds 24-11).
 2. **Controle van de samenvattingen:** `npx tsx --tsconfig scripts/tsconfig.json scripts/_check-samenvattingen.ts`
    (de nameting geeft de top-5 redenen al per stroom).
 3. **RUNS.md-blok** naar de vorm van RUNS 112: kop `✅ ... KLAAR <tijd>, <n>/<n>, werkelijk EUR <x> (raming <r>)`,
