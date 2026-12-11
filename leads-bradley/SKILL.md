@@ -1,6 +1,6 @@
 ---
 name: leads-bradley
-description: Kiest elke week na de klantanalyse de inhoudelijk beste leads voor Bradley (minimaal 50, maximaal 75) en zet ze op de fase Geselecteerd, zodat Javi ze zelf naar Bradley doorzet. Harde poorten in code, daarna elke kandidaat zelf lezen en scoren op wat de klant zei en zijn situatie, een tweede lezing in het transcript voor alles wat meegaat, en een vaste keuzeregel. Nooit toewijzen, nooit naar Steam, EUR 0. Trigger bij "/leads-bradley", "leads voor bradley", "selecteer de beste leads voor bradley", "zet de beste leads op geselecteerd", "de wekelijkse leadselectie", "net als vorige keren de beste leads zoeken" of vergelijkbaar, meestal direct na /klantanalyse-run.
+description: Kiest elke week na de klantanalyse de inhoudelijk beste leads voor Bradley en, sinds 11-12-2026, ook voor Dinand (leadgen1), verdeeld naar wie er het best op presteert, en zet ze op de fase Geselecteerd, zodat Javi ze zelf doorzet. Harde poorten in code, daarna elke kandidaat zelf lezen en scoren op wat de klant zei en zijn situatie, een tweede lezing in het transcript voor alles wat meegaat, en een vaste keuzeregel. Nooit toewijzen, nooit naar Steam, EUR 0. Trigger bij "/leads-bradley", "leads voor bradley", "selecteer de beste leads voor bradley", "zet de beste leads op geselecteerd", "de wekelijkse leadselectie", "net als vorige keren de beste leads zoeken" of vergelijkbaar, meestal direct na /klantanalyse-run.
 ---
 
 # Leads voor Bradley (wekelijks, na de klantanalyse)
@@ -10,13 +10,69 @@ Echt inhoudelijk de beste leads."* En eerder: *"zet ze niet blind door op de sco
 en de beoordeling van de klant. De hele situatie van de klant en wat de klant zelf wil en zegt en vindt is super
 relevant."*
 
-Uitkomst: 50 tot 75 leads op **Geselecteerd** in de leadlijst. Javi kijkt ze daar na en zet ze zelf door naar
-Bradley. Twijfelgevallen gaan apart naar Javi; hij beslist.
+Uitkomst: leads op **Geselecteerd** in de leadlijst. Javi kijkt ze daar na en zet ze zelf door naar Bradley of naar
+leadgen1 (Dinand). Twijfelgevallen gaan apart naar Javi; hij beslist.
+
+## Verdeling Bradley en Dinand (Javi 11-12-2026, vanaf de battleweek van 14-12)
+
+Javi: *"voor bradley zoveel mogelijk goede leads en dinand ook"*, elke lead naar wie er het best op presteert. Gemeten
+op 2.345 toewijzingen (uitkomstmeting 11-12, `projects/ventasol/ventasol/data-project/wecall-ai/102-klantanalyse-leads-a-tot-z.md`):
+
+| Groep | Bij Bradley (offerte) | Bij Dinand (afspraak / offerte) | Gaat naar |
+|---|---|---|---|
+| sale, batterij, 3+ | 29% | 32% / 21% | **Bradley**, allemaal, geen minimum |
+| sale, warmtepomp, 2,5+ | 10% (bij 3+, n=21) | 33% / 11 tot 24% | Dinand, rang 1 |
+| geen interesse, batterij of warmtepomp, 3+ | 11% (sinds nov 3%) | 15% / 15% | Dinand, rang 2 |
+| sale, batterij, 2,5 | | 24% / 11% | Dinand, rang 2 |
+| geen interesse, batterij of warmtepomp, 2,5 | | 21% / 8% | Dinand, rang 3 |
+| sale, batterij of warmtepomp, 2 | | 17% / 10% | Dinand, rang 3 |
+| geen interesse onder 2,5, alleen panelen, kozijnen | | 3%, 2%, 1 van 13 | niemand |
+| gesprek ouder dan 21 dagen (alleen Dinand) | | 22-30 dagen: 5% offerte | niemand |
+
+- **Groep N (alleen Dinand, vlag `--nee-sale-batterij`):** AI-"nee" sale-gesprekken met thuisbatterij als beste
+  product mogen door poort 8. In de lading van 29-09 deden die het even goed als de rest (41% afspraak, 29% offerte,
+  n=34; twijfel 36% / 23%). Dat was een oudere AI-versie, dus: gewoon lezen en scoren zoals elke kaart, ze vallen dan
+  in een rang. De kolom `groep` houdt ze apart meetbaar. Nooit in de ronde van Bradley.
+- De handscore sorteert bij Bradley binnen 3+ niet (22/17/16% voor 4-5/3,5/3), bij Dinand wel (3+ 21%, 2,5 11%, 2 10%
+  offerte). Het AI-oordeel sorteert bij geen van beiden.
+- Volgorde maandag: **eerst Bradley** (snel, alleen sale-kaarten), dan Dinand. Nieuwe leads nemen pas vanaf 12 uur goed
+  op (10u 11%, 12-18u 54-70%), dus Bradleys lading staat er liefst rond 11:00.
+
+### Maandagronde in de nieuwe verdeling
+
+Voorwaarde: de klantanalyse van de week is klaar en nagemeten (`/klantanalyse-run`, betaald, alleen na Javi's go).
+`<run>` = de runmap van die klantanalyse, DDMM = vandaag.
+
+1. **Bradley** (`<mapB>` = `C:/tmp/wecall-leads-bradley-<DDMM>`):
+   - `_leads-bradley.ts --bron <run> --alleen-sale --map <mapB>`
+   - Lees en score elke kaart (stap 2 hieronder), tweede lezing in het transcript (stap 3) voor alles met 3+ en
+     batterij.
+   - `_leads-bradley.ts --voorstel --verdeling bradley --map <mapB>`: alle sale-leads met batterij in de productkolom
+     en score 3+, zonder vlag. Geen minimum, maximum 75.
+   - `--kies --verdeling bradley --map <mapB>` droog, dan met `--run`. Melden, Javi zet door naar Bradley.
+2. **Dinand** (`<mapD>` = `C:/tmp/wecall-dinand-<DDMM>`):
+   - `_leads-bradley.ts --bron <run> --pool 30d --dagen 21 --nee-sale-batterij --map <mapD>`
+   - `node skills/leads-bradley/scripts/scores-overnemen.mjs <mapD> <mapB> <vorige Dinand-map> <vorige Bradley-map> ...`
+     (nieuwste eerst; de maps van de laatste vier weken). Neemt eerdere scores en afvallers over en schrijft
+     `ongelezen.txt`.
+   - Lees en score alleen de kaarten uit `ongelezen.txt` (zoek ze op in `kandidaten.md`) en voeg ze toe aan
+     `<mapD>/scores.tsv`.
+   - `--voorstel --verdeling dinand --bradley-keuze <mapB>/keuze.txt --map <mapD>`. Vraagt het om een tweede lezing,
+     draai dan de blokkadescan: `_dinand-scan.ts <mapD> <mapD>/te-lezen.txt`, lees `scan.md`, verwerk treffers in
+     `aanpassingen.tsv` en draai het voorstel opnieuw.
+   - Het voorstel zet maximaal 150 in `keuze.txt` (op rang, dan score, sale voor geen interesse, jongste gesprek
+     eerst) en de rest in `reserve.tsv`. Wat Dinand niet binnen een paar dagen belt, levert weinig op: stel Javi een
+     eerste lading voor (bijvoorbeeld rang 1 en 2 op maandag) en de rest woensdag uit `reserve.tsv`/`keuze.txt`.
+   - `--kies --verdeling dinand --bestand <lijst> --map <mapD>` droog, dan met `--run`. Javi zet door naar leadgen1
+     (max 100 per klik).
+3. Melden zoals in stap 6, per persoon, met de verdeling per rang en het aantal uit groep N.
 
 ## Harde regels
 
 - **Alleen de fase Geselecteerd.** Nooit toewijzen, nooit naar Steam, ook niet als Javi "doorzetten" zegt. Alleen
   toewijzen als hij in dat bericht zelf een adviseur noemt.
+- **Met `--verdeling` (sinds 11-12-2026) geen minimum:** Bradley maximaal 75, Dinand maximaal 150 per lading. De regel
+  hieronder geldt alleen nog voor een ronde zonder `--verdeling`.
 - **Minimaal 50, maximaal 75.** Het script weigert meer dan 75. Nooit aanvullen met leads onder de 3. Haalt de week
   geen 50: melden en `--pool 30d` voorstellen, niet zelf doen. Vraagt Javi zelf een ander aantal (24-11: "nu wil ik
   alleen de 20 allerbeste"), geef dan `--max N` mee aan `--voorstel` én `--kies`: N is dan het doel en het maximum, en de
@@ -232,7 +288,7 @@ Terugdraaien: dezelfde records met `setLeadStatus` terug naar 'nieuw'. Elke over
 ## Wat deze skill NIET doet
 
 - Niet toewijzen aan Bradley of een andere adviseur, niet naar Steam. Dat doet Javi.
-- Geen ronde voor Dinand of leadgen1. Die vraagt Javi apart, met eigen aantallen.
+- Geen ronde voor Dinand buiten de verdeling hierboven. Andere aantallen of andere groepen vraagt Javi apart.
 - Geen klantanalyse draaien, dat is `/klantanalyse-run`, en geen prompt- of scorewijzigingen.
 - Niet committen of pushen.
 

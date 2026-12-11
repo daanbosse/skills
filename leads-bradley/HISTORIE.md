@@ -45,3 +45,8 @@ Eén regel per week, en daaronder alleen een les als die nieuw is. Geen namen, a
 - **30-11:** lees de akkoordregels aan het eind mee. Twee sterke leads zeiden daar wat nergens op de kaart stond:
   "ze mogen me niet bellen voor aanbiedingen" en "je mag niet bellen" bij de toestemmingsvakjes. En de tenaamstelling
   die de klant voorleest ("huurvereniging ...") kan een huurder verraden die de kaart als eigenaar toont.
+- **11-12:** uitkomstmeting op 2.345 toewijzingen (`102-klantanalyse-leads-a-tot-z.md`). Niet de handscore maar herkomst
+  en product scheiden: sale-batterij 3+ bij Bradley 29% offerte, geen interesse bij Bradley sinds november 3%, warmtepomp
+  direct 10%. Bij Dinand sorteert de handscore wel (3+ 21%, 2,5 11%, 2 10% offerte) en het AI-oordeel niet: AI-"nee"
+  sale-batterij deed het in de lading van 29-09 even goed (41% afspraak, n=34). Javi: "voor bradley zoveel mogelijk goede
+  leads en dinand ook". Vanaf de battleweek dus `--verdeling bradley|dinand` en groep N voor Dinand (zie SKILL.md).

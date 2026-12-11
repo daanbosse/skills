@@ -53,18 +53,34 @@ const RUN = vlag("--run");
 const MAP = arg("--map");
 const BRON = arg("--bron");
 const POOL_30D = arg("--pool") === "30d";
+// Javi 11-12-2026: "zoveel mogelijk goede leads". Uitkomstmeting (102-klantanalyse-leads-a-tot-z.md, sectie 7): binnen de
+// Dinand-lading van 29-09 deden sale-leads met batterij die de AI later "nee" gaf het even goed als de rest (41% afspraak,
+// 29% offerte, n=34). Met deze vlag mogen AI-"nee" sale-gesprekken met thuisbatterij als beste product door poort 8,
+// alleen voor de ronde van Dinand. Ze krijgen groep N op de kaart en in kandidaten.tsv, zodat de uitkomst apart te meten is.
+const NEE_SALE_BATTERIJ = vlag("--nee-sale-batterij");
+// Maximale gespreksleeftijd in dagen bij --pool (standaard 30). Bij Dinand zakt het offertepercentage na ~21 dagen in.
+const MAX_DAGEN = Number(arg("--dagen") ?? 30);
+if (!Number.isInteger(MAX_DAGEN) || MAX_DAGEN < 1 || MAX_DAGEN > 30) throw new Error(`--dagen moet een heel getal van 1 tot 30 zijn (kreeg ${arg("--dagen")})`);
 const JAVI = "fcfb2940-05be-4fad-a2d1-5811bb4bcd1e";
 // Standaard 50 tot 75. `--max N` alleen als Javi zelf een ander aantal vraagt (24-11-2026: "nu wil ik alleen de 20
 // allerbeste"): dan is N het maximum én het doel, en beslist de grensrangorde de laatste plekken.
-const MAX = Number(arg("--max") ?? 75);
-if (!Number.isInteger(MAX) || MAX < 1 || MAX > 75) throw new Error(`--max moet een heel getal van 1 tot 75 zijn (kreeg ${arg("--max")})`);
-const MIN = Math.min(50, MAX);
+// Verdeling sinds de battleweek van 14-12-2026 (Javi 11-12: "voor bradley zoveel mogelijk goede leads en dinand ook").
+// --verdeling bradley: alle sale-leads met batterij en score 3+, geen minimum. --verdeling dinand: de rest op rang, tot 150.
+const VERDELING = arg("--verdeling");
+if (VERDELING && !["bradley", "dinand"].includes(VERDELING)) throw new Error(`--verdeling moet bradley of dinand zijn (kreeg ${VERDELING})`);
+const MAX_GRENS = VERDELING === "dinand" ? 150 : 75;
+const MAX = Number(arg("--max") ?? MAX_GRENS);
+if (!Number.isInteger(MAX) || MAX < 1 || MAX > MAX_GRENS) throw new Error(`--max moet een heel getal van 1 tot ${MAX_GRENS} zijn (kreeg ${arg("--max")})`);
+const MIN = VERDELING ? 1 : Math.min(50, MAX);
+// Alleen sale-gesprekken als kandidaat: de snelle eerste ronde voor Bradley (Javi 11-12).
+const ALLEEN_SALE = vlag("--alleen-sale");
 
 type Bev = {
   categorie?: string; label?: string; quote?: string; zekerheid?: number; product?: string | null;
   richting?: string; koopwens?: boolean; speaker?: string;
 };
 
+let groepN: (l: GeanalyseerdeLead) => boolean = () => false;
 const DAGEN = (d: string | null) => (d ? Math.floor((Date.now() - new Date(d).getTime()) / 864e5) : null);
 const lijst = (sqlIds: number[]) => sql`ARRAY[${sql.join(sqlIds.map((r) => sql`${r}::int`), sql`, `)}]`;
 const leesRecords = (p: string) => [...new Set(fs.readFileSync(p, "utf8").split(/\s+/).filter((x) => /^\d+$/.test(x)).map(Number))];
@@ -152,8 +168,8 @@ async function selecteer(map: string): Promise<void> {
   if (POOL_30D) {
     s = alle.filter((l) => l.herkomst === "lev-sale" || l.herkomst === "lev-geen-interesse");
     houd("alle LEV-sale / geen interesse in de leadlijst", s.length);
-    s = s.filter((l) => { const d = DAGEN(l.gesprekDatum); return d != null && d <= 30; });
-    houd("gesprek <= 30 dagen", s.length);
+    s = s.filter((l) => { const d = DAGEN(l.gesprekDatum); return d != null && d <= MAX_DAGEN; });
+    houd(`gesprek <= ${MAX_DAGEN} dagen`, s.length);
   } else {
     houd(`bron ${path.basename(BRON!)}`, bron.size);
     s = alle.filter((l) => bron.has(l.record));
@@ -163,6 +179,10 @@ async function selecteer(map: string): Promise<void> {
       console.table(trap);
       throw new Error(`Maar ${s.length} van de ${bron.size} bronrecords staan in de leadlijst. Is de klantanalyse klaar en nagemeten?`);
     }
+  }
+  if (ALLEEN_SALE) {
+    s = s.filter((l) => l.herkomst === "lev-sale");
+    houd("alleen sale-gesprekken (--alleen-sale)", s.length);
   }
   s = s.filter((l) => l.pipelineStatus === "nieuw");
   houd("fase nieuw", s.length);
@@ -204,8 +224,11 @@ async function selecteer(map: string): Promise<void> {
     const dz = info.get(l.record)?.dossier?.doorzet as { producten?: { zelf?: string }[] } | undefined;
     return (dz?.producten ?? []).some((p) => p.zelf === "nu" || p.zelf === "later");
   };
-  s = s.filter((l) => l.scores?.leadVerdict !== "nee" || l.koopsignaal || zelfBezig(l));
-  houd("AI-oordeel niet 'nee' (of nee met eigen koopwens / zelf bezig)", s.length);
+  // Groep N (alleen met --nee-sale-batterij): AI "nee" zonder eigen wens, sale-gesprek, thuisbatterij als beste product.
+  groepN = (l: GeanalyseerdeLead) => NEE_SALE_BATTERIJ && l.scores?.leadVerdict === "nee" && !l.koopsignaal && !zelfBezig(l)
+    && l.herkomst === "lev-sale" && /batterij/i.test(l.scores?.verkoopkans?.besteProduct ?? "");
+  s = s.filter((l) => l.scores?.leadVerdict !== "nee" || l.koopsignaal || zelfBezig(l) || groepN(l));
+  houd(`AI-oordeel niet 'nee' (of nee met eigen koopwens / zelf bezig${NEE_SALE_BATTERIJ ? " / sale met batterij, groep N" : ""})`, s.length);
   s = s.filter((l) => {
     const c = info.get(l.record)?.dossier?.controle as { fouten?: string[] } | undefined;
     return !(c?.fouten ?? []).some((r) => RODE_VLAG.test(r));
@@ -285,7 +308,7 @@ async function selecteer(map: string): Promise<void> {
       !binnen120(l) ? "BUITEN 120 KM: alleen batterij of panelen (geen warmtepomp, geen kozijnen)" : "",
     ].filter(Boolean);
     // Bewust geen afstand op de kaart: die is alleen een poort (Javi 07-08 en 02-11-2026).
-    const kop = `## ${i + 1}. #${l.record} · ${l.herkomst} · oordeel ${l.scores?.leadVerdict ?? "?"}${l.scores?.leadVerdict === "nee" ? " (AI NEE, wel eigen wens of zelf bezig)" : ""} · gesprek ${DAGEN(l.gesprekDatum)} dgn · contract ${l.levContract ?? "geen"}${l.scores?.eigendom === "waarschijnlijk-huurder" ? " · eigendom waarschijnlijk-huurder (REGISTERGOK, telt niet)" : ""}${waarsch.length ? ` · ${waarsch.join(" · ")}` : ""}`;
+    const kop = `## ${i + 1}. #${l.record} · ${l.herkomst} · oordeel ${l.scores?.leadVerdict ?? "?"}${l.scores?.leadVerdict === "nee" ? (groepN(l) ? " (AI NEE, sale met batterij: GROEP N, alleen voor Dinand)" : " (AI NEE, wel eigen wens of zelf bezig)") : ""} · gesprek ${DAGEN(l.gesprekDatum)} dgn · contract ${l.levContract ?? "geen"}${l.scores?.eigendom === "waarschijnlijk-huurder" ? " · eigendom waarschijnlijk-huurder (REGISTERGOK, telt niet)" : ""}${waarsch.length ? ` · ${waarsch.join(" · ")}` : ""}`;
     const situatie = rijen(d.situatie);
     const volledig = [
       kop,
@@ -324,8 +347,9 @@ async function selecteer(map: string): Promise<void> {
   // Voor het voorstel: wie buiten 120 km ligt, mag alleen met batterij of panelen mee (werkgebied per product, 25-11-2026).
   fs.writeFileSync(`${map}/buiten120.txt`, s.filter((l) => !binnen120(l)).map((l) => l.record).join("\n") + "\n", "utf8");
   console.log(`buiten 120 km (alleen batterij/panelen): ${s.filter((l) => !binnen120(l)).length} van ${s.length}`);
-  fs.writeFileSync(`${map}/kandidaten.tsv`, ["record\therkomst\toordeel\tdagen", ...s.map((l) =>
-    `${l.record}\t${l.herkomst === "lev-sale" ? "sale" : "GI"}\t${l.scores?.leadVerdict ?? "?"}\t${DAGEN(l.gesprekDatum) ?? ""}`)].join("\n"), "utf8");
+  fs.writeFileSync(`${map}/kandidaten.tsv`, ["record\therkomst\toordeel\tdagen\tgroep\tproduct", ...s.map((l) =>
+    `${l.record}\t${l.herkomst === "lev-sale" ? "sale" : "GI"}\t${l.scores?.leadVerdict ?? "?"}\t${DAGEN(l.gesprekDatum) ?? ""}\t${groepN(l) ? "N" : ""}\t${l.scores?.verkoopkans?.besteProduct ?? ""}`)].join("\n"), "utf8");
+  if (NEE_SALE_BATTERIJ) console.log(`groep N (AI nee, sale met batterij): ${s.filter(groepN).length}`);
   const tel = (f: (l: GeanalyseerdeLead) => string) => {
     const m: Record<string, number> = {};
     for (const l of s) m[f(l)] = (m[f(l)] ?? 0) + 1;
@@ -399,6 +423,7 @@ function voorstel(map: string): void {
 
   const volgorde = (a: Score, b: Score) => b.score - a.score || a.record - b.record;
   const alle = kandidaten.map((r) => scores.get(r)!);
+  if (VERDELING) return voorstelVerdeling(map, alle, meta);
   const twijfel = alle.filter((s) => (s.vlag === "BESMET" || s.vlag === "CONCURRENT") && s.score >= 3).sort(volgorde);
   const schoon = alle.filter((s) => s.vlag === "-" || s.vlag === "").sort(volgorde);
   const sterk = schoon.filter((s) => s.score >= 3.5);
@@ -471,6 +496,66 @@ function voorstel(map: string): void {
   console.log("per product:", tel(keuze, (s) => s.product.split(/[+,/]/).map((p) => p.trim().toLowerCase()).filter(Boolean).map((p) => PRODUCT[p] ?? p)));
   console.log(`twijfel (BESMET/CONCURRENT, score >= 3, Javi beslist): ${twijfel.length} -> ${map}/twijfel.tsv`);
   console.log(`vlag X (heeft of krijgt het product): ${alle.filter((s) => s.vlag === "X").length}`);
+  console.log(`-> ${map}/keuze.txt en keuze-met-redenen.tsv. Niets geschreven in de database.`);
+}
+
+// Verdeling (Javi 11-12-2026), gemeten in 102-klantanalyse-leads-a-tot-z.md (secties 2 en 7):
+// - Bradley: sale-gesprek, batterij in de productkolom, score 3+ (sale-batterij 3+: 29% offerte; geen interesse bij
+//   Bradley sinds november 3%, warmtepomp direct 10%).
+// - Dinand, op rang: 1 sale met warmtepomp 2,5+ of sale-batterij 3+ (33% en 32% afspraak) · 2 geen interesse 3+ met
+//   batterij/warmtepomp (15% offerte) en sale-batterij 2,5 (24% afspraak, 11% offerte) · 3 geen interesse 2,5 met
+//   batterij/warmtepomp (21% / 8%), sale met batterij of warmtepomp 2 (17% / 10%). Niet: geen interesse onder 2,5
+//   (3% offerte), alleen panelen (2%) of kozijnen, gesprek ouder dan 21 dagen (22-30 dagen: 5% offerte).
+// Groep N (AI nee, sale met batterij) wordt gewoon gescoord en valt zo in een rang; de N-kolom houdt hem meetbaar.
+const PROD_BW = /batterij|accu|warmtepomp|\bwp\b/i;
+function rangDinand(s: Score, herkomst: string, dagen: number | null): number | null {
+  if (dagen != null && dagen > 21) return null;
+  if (!PROD_BW.test(s.product)) return null;
+  const sale = herkomst === "sale";
+  const bat = /batterij|accu/i.test(s.product);
+  if (sale && ((!bat && s.score >= 2.5) || (bat && s.score >= 3))) return 1;
+  if ((!sale && s.score >= 3) || (sale && s.score >= 2.5)) return 2;
+  if ((!sale && s.score >= 2.5) || (sale && s.score >= 2)) return 3;
+  return null;
+}
+function voorstelVerdeling(map: string, alle: Score[], meta: Map<number, Record<string, string>>): void {
+  const groepVan = new Map(leesTsv(`${map}/kandidaten.tsv`, ["record"]).map((r) => [Number(r.record), r.groep ?? ""]));
+  const schoon = alle.filter((s) => s.vlag === "-" || s.vlag === "");
+  const twijfel = alle.filter((s) => (s.vlag === "BESMET" || s.vlag === "CONCURRENT") && s.score >= 2.5);
+  const herk = (s: Score) => meta.get(s.record)?.herkomst ?? "";
+  const dagen = (s: Score) => (meta.get(s.record)?.dagen ? Number(meta.get(s.record)!.dagen) : null);
+  // Wat al bij Bradley gekozen is (zelfde dag, andere map), gaat niet nog eens naar Dinand.
+  const alBradley = new Set(arg("--bradley-keuze") ? leesRecords(arg("--bradley-keuze")!) : []);
+  let keuze: (Score & { rang: number })[];
+  if (VERDELING === "bradley") {
+    keuze = schoon.filter((s) => herk(s) === "sale" && /batterij|accu/i.test(s.product) && s.score >= 3)
+      .sort((a, b) => b.score - a.score || a.record - b.record).map((s) => ({ ...s, rang: 0 }));
+  } else {
+    keuze = schoon.filter((s) => !alBradley.has(s.record))
+      .map((s) => ({ ...s, rang: rangDinand(s, herk(s), dagen(s)) ?? 0 }))
+      .filter((s) => s.rang > 0)
+      .sort((a, b) => a.rang - b.rang || b.score - a.score || (herk(a) === "sale" ? 0 : 1) - (herk(b) === "sale" ? 0 : 1) || (dagen(a) ?? 99) - (dagen(b) ?? 99));
+  }
+  const teVeel = keuze.length > MAX ? keuze.slice(MAX) : [];
+  keuze = keuze.slice(0, MAX);
+  const tweede = bestaat(`${map}/tweede-lezing.txt`) ? new Set(leesRecords(`${map}/tweede-lezing.txt`)) : new Set<number>();
+  const teLezen = [...keuze, ...twijfel].filter((s) => !tweede.has(s.record)).map((s) => s.record);
+  if (teLezen.length) {
+    fs.writeFileSync(`${map}/te-lezen.txt`, teLezen.join("\n"), "utf8");
+    console.log(`Nog geen tweede lezing: ${teLezen.length} leads -> ${map}/te-lezen.txt (Bradley: transcriptlezing; Dinand: de blokkadescan _dinand-scan.ts). Daarna --voorstel opnieuw.`);
+    process.exitCode = 2;
+    return;
+  }
+  const kop = "record\tscore\tvlag\tsoort\tproduct\therkomst\tdagen\trang\tgroep\treden";
+  const regel = (s: Score & { rang?: number }) => [s.record, s.score, s.vlag, s.soort, s.product, herk(s), meta.get(s.record)?.dagen ?? "", s.rang ?? "", groepVan.get(s.record) ?? "", s.reden].join("\t");
+  fs.writeFileSync(`${map}/keuze.txt`, keuze.map((s) => s.record).join("\n"), "utf8");
+  fs.writeFileSync(`${map}/keuze-met-redenen.tsv`, [kop, ...keuze.map(regel)].join("\n"), "utf8");
+  fs.writeFileSync(`${map}/twijfel.tsv`, [kop, ...twijfel.map(regel)].join("\n"), "utf8");
+  if (teVeel.length) fs.writeFileSync(`${map}/reserve.tsv`, [kop, ...teVeel.map(regel)].join("\n"), "utf8");
+  const tel = (f: (s: Score & { rang: number }) => string) => keuze.reduce<Record<string, number>>((m, s) => ((m[f(s)] = (m[f(s)] ?? 0) + 1), m), {});
+  console.log(`VERDELING ${VERDELING}: keuze ${keuze.length}${teVeel.length ? ` (+${teVeel.length} boven het maximum ${MAX} -> reserve.tsv)` : ""}, twijfel ${twijfel.length}`);
+  console.log("per rang:", tel((s) => String(s.rang)), "per herkomst:", tel((s) => herk(s)), "per score:", tel((s) => String(s.score)));
+  console.log("per product:", tel((s) => (/batterij|accu/i.test(s.product) ? "batterij" : /warmtepomp|\bwp\b/i.test(s.product) ? "warmtepomp" : "overig")), "groep N:", keuze.filter((s) => groepVan.get(s.record) === "N").length);
   console.log(`-> ${map}/keuze.txt en keuze-met-redenen.tsv. Niets geschreven in de database.`);
 }
 
