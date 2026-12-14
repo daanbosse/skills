@@ -62,3 +62,6 @@ Eén regel per week, en daaronder alleen een les als die nieuw is. Geen namen, a
   (#4259412, zelfde klant al bij Bradley, blijft op Geselecteerd). Tekstcontrole daarna op alle 218: allemaal analyse
   versie 2, geen momentanalyse eroverheen, terugverdientijd in de tekst = kaart (70/72). De 7 van groep N hebben allemaal
   een beschermingsvlag (`synthese.bescherming`); Javi liet ze staan: "je kan beter wel bellen dan niet bellen".
+  Daarna op Javi's akkoord een opdracht in het dashboard (`app.mededeling`, van javi, link /mijn-leads): id 193 voor
+  bradley en id 194 voor leadgen1, met de nieuwe leads, waarom de verdeling is veranderd en "bel ook al je oude leads die je
+  nog niet bereikt hebt". Blijft bovenaan de startpagina tot ze hem afvinken.
