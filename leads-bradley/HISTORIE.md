@@ -50,3 +50,15 @@ Eén regel per week, en daaronder alleen een les als die nieuw is. Geen namen, a
   direct 10%. Bij Dinand sorteert de handscore wel (3+ 21%, 2,5 11%, 2 10% offerte) en het AI-oordeel niet: AI-"nee"
   sale-batterij deed het in de lading van 29-09 even goed (41% afspraak, n=34). Javi: "voor bradley zoveel mogelijk goede
   leads en dinand ook". Vanaf de battleweek dus `--verdeling bradley|dinand` en groep N voor Dinand (zie SKILL.md).
+- **14-12 (battleweek, eerste ronde nieuwe verdeling):** klantanalyse 07-12 t/m 13-12 (945 gesprekken, EUR 53,70). Bradley 63
+  (allemaal sale + batterij 3+, waarvan 11 eigen wens, 50 zorg), veel meer dan de verwachte 20 tot 35: in december beginnen
+  klanten vaker zelf over het einde van de saldering. Tweede lezing haalde er 23 bij of af (panelen verkocht, batterij al
+  geregeld, LEV-adviseur raadde af). Dinand 150 uit 225 (rang 1 10, rang 2 79, rang 3 61, groep N 7), reserve 75 sale-2 voor
+  woensdag. Groep N viel zwaar uit: van de ca. 85 AI-nee sale-batterijkaarten bleek een groot deel al een batterij te hebben
+  of kwetsbaar (hoge leeftijd, verward, schuldsanering); maar 7 haalden de keuze. De blokkadescan vond 1 klant in het
+  bel-me-niet-register (#4230469, uit de keuze). Twijfel 7 (6 BESMET, 1 CONCURRENT), niet gezet.
+  Op Javi's woord diezelfde ochtend ingeladen via voerToewijzingUit (met 6 van de 7 twijfelgevallen): Bradley 68 in bak 180,
+  Dinand 150 in bak 197 (149, plus #4240201 op Javi's woord met huurderToegestaan); 1 geweigerd door de poort
+  (#4259412, zelfde klant al bij Bradley, blijft op Geselecteerd). Tekstcontrole daarna op alle 218: allemaal analyse
+  versie 2, geen momentanalyse eroverheen, terugverdientijd in de tekst = kaart (70/72). De 7 van groep N hebben allemaal
+  een beschermingsvlag (`synthese.bescherming`); Javi liet ze staan: "je kan beter wel bellen dan niet bellen".

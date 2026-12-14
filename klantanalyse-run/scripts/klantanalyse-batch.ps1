@@ -10,11 +10,15 @@ param(
   [Parameter(Mandatory = $true)][string]$Van,
   [Parameter(Mandatory = $true)][string]$Tot,
   [Parameter(Mandatory = $true)][string]$Map,
+  # Loopt de werkmap achter op origin (code-check STUK): draai vanuit een schone checkout, bv.
+  # -App C:\wt-klant-<DDMM>\data-project\wecall-app (zie "Schone checkout" in de SKILL.md).
+  [string]$App = "C:\Users\javim\Desktop\Executive_assistant\projects\ventasol\ventasol\data-project\wecall-app",
   [switch]$Start
 )
 if ($Van -notmatch '^\d{4}-\d{2}-\d{2}$' -or $Tot -notmatch '^\d{4}-\d{2}-\d{2}$') { "STOP: -Van en -Tot moeten YYYY-MM-DD zijn."; exit 1 }
+if (-not (Test-Path "$App\scripts\klant-dossier-runner.ts")) { "STOP: geen wecall-app in $App."; exit 1 }
 
-$app = "C:\Users\javim\Desktop\Executive_assistant\projects\ventasol\ventasol\data-project\wecall-app"
+$app = $App
 $skill = "C:\Users\javim\Desktop\Executive_assistant\skills\klantanalyse-run\scripts"
 $mapFwd = $Map -replace '\\', '/'
 New-Item -ItemType Directory -Force $Map | Out-Null

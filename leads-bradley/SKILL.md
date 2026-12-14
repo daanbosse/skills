@@ -33,6 +33,8 @@ op 2.345 toewijzingen (uitkomstmeting 11-12, `projects/ventasol/ventasol/data-pr
   product mogen door poort 8. In de lading van 29-09 deden die het even goed als de rest (41% afspraak, 29% offerte,
   n=34; twijfel 36% / 23%). Dat was een oudere AI-versie, dus: gewoon lezen en scoren zoals elke kaart, ze vallen dan
   in een rang. De kolom `groep` houdt ze apart meetbaar. Nooit in de ronde van Bradley.
+  Veel groep-N-leads hebben een beschermingsvlag (`synthese.bescherming`, "mogelijke kwetsbaarheid"). Dat is bewust
+  geen blokkade (Javi 14-12-2026: "je kan beter wel bellen dan niet bellen"); de rode vlag in `controle.fouten` wel.
 - De handscore sorteert bij Bradley binnen 3+ niet (22/17/16% voor 4-5/3,5/3), bij Dinand wel (3+ 21%, 2,5 11%, 2 10%
   offerte). Het AI-oordeel sorteert bij geen van beiden.
 - Volgorde maandag: **eerst Bradley** (snel, alleen sale-kaarten), dan Dinand. Nieuwe leads nemen pas vanaf 12 uur goed
